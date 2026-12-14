@@ -43,7 +43,7 @@ export default function JobTimeline({
             {days.map((day, i) => (
               <div key={day} className={dayClass(day, today, 'adm-tl-date')} style={{ gridColumn: i + 2 }}>
                 {i === 0 || day.endsWith('-01') || weekdayOf(day) === 1 ? (
-                  <span className="adm-tl-month">{shortDate(day)}</span>
+                  <span className={weekdayOf(day) !== 1 && i > 0 ? 'adm-tl-month adm-tl-month-mid' : 'adm-tl-month'}>{shortDate(day)}</span>
                 ) : null}
                 <span>{LETTERS[weekdayOf(day)]}</span>
               </div>

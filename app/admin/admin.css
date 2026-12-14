@@ -1399,3 +1399,40 @@ a.adm-row:hover {
 @media (min-width: 720px) { .adm-crew-manage { grid-template-columns: 1fr 1fr; align-items: start; } }
 .adm .adm-btn-danger { background: var(--adm-bad); border-color: var(--adm-bad); color: #fff; }
 .adm .adm-btn-danger:hover { background: #8f1414; border-color: #8f1414; }
+
+/* Phone (Dave, Dec 14: "I don't see 30 days"): sideways scrolling hid most of
+   the month. Under 720px all 30 days squeeze into the card instead, and each
+   name sits on its own line above its bar. */
+@media (max-width: 719px) {
+  .adm-tl { overflow-x: visible; }
+  .adm-tl-line,
+  .adm-tl-job {
+    min-width: 0;
+  }
+  .adm-tl-line {
+    grid-template-columns: 0 repeat(var(--tl-days), minmax(0, 1fr));
+    padding: 0 0.35rem;
+  }
+  .adm-tl-line > * { grid-row: 2; }
+  .adm-tl-line > .adm-tl-label {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    position: static;
+    border-right: 0;
+    padding: 0.5rem 0.25rem 0.2rem;
+    background: transparent;
+  }
+  .adm-tl-dates .adm-tl-label { display: none; }
+  .adm-tl-dates > * { grid-row: 1; }
+  .adm-tl-date { padding-top: 1.1rem; font-size: 0.6rem; }
+  .adm-tl-date span:last-child { visibility: hidden; }
+  .adm-tl-date.adm-tl-today span:last-child { visibility: visible; width: 0.9rem; height: 0.9rem; font-size: 0.55rem; }
+  .adm-tl-month { font-size: 0.6rem; left: 1px; }
+  .adm-tl-month-mid { display: none; }
+  .adm-tl-crew { padding-left: 0.6rem; font-size: 0.75rem; }
+  .adm-tl-lane .adm-tl-label { padding: 0.15rem 0.6rem 0; }
+  .adm-tl-bar { height: 10px; }
+  .adm-tl-block { min-height: 14px; margin: 2px 0; border-radius: 4px; }
+  .adm-tl-flags { padding: 0.35rem 0.6rem 0.2rem; max-width: 100%; width: auto; }
+  .adm-tl-flags .adm-badge { white-space: normal; }
+}
