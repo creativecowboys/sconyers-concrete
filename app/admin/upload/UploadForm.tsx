@@ -548,7 +548,7 @@ export default function UploadForm({
           className="adm-btn adm-btn-primary adm-btn-block"
           disabled={uploading || !prefsLoaded}
         >
-          {uploading ? 'Sending…' : 'Send them in'}
+          {uploading ? 'Uploading…' : 'Upload'}
         </button>
       </div>
     </form>
