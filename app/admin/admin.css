@@ -1060,3 +1060,32 @@ a.adm-row:hover {
 /* The money line sits under the bar on its own line, so a long
    "$49,250 billed of $145,000 · crew … / Sconyers …" never squeezes the bar. */
 .adm-health-money { font-variant-numeric: tabular-nums; }
+
+/* ── DISCLOSURES ("How to subscribe") ───────────────────────────────────── */
+.adm details {
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius);
+  background: var(--adm-surface-2);
+  padding: 0 0.95rem;
+}
+.adm details > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.adm details > summary::-webkit-details-marker { display: none; }
+.adm details > summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+.adm details[open] > summary::before { transform: rotate(45deg); }
+.adm details[open] { padding-bottom: 0.95rem; }
