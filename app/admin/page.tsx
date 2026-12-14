@@ -11,7 +11,7 @@ import Icon, { type IconName } from './_components/Icons'
 import JobHealthPanel from './_components/JobHealthPanel'
 import JobTimeline from './_components/JobTimeline'
 import { buildTimeline, type TimelineEvent, type TimelineJob } from '@/lib/admin/timeline'
-import { addDays, isIsoDate, mondayOf } from '@/lib/admin/week'
+import { addDays } from '@/lib/admin/week'
 
 type Search = Record<string, string | string[] | undefined>
 
@@ -109,12 +109,9 @@ export default async function AdminHome({
     }
   })
 
-  // Jobs and crews timeline (office): four weeks, starting the Monday before
-  // this one so last week's work is still in view. ?tl= moves the window.
-  const homeWindow = addDays(mondayOf(today), -7)
-  const tlParam = Array.isArray(params.tl) ? params.tl[0] : params.tl
-  const windowStart = isIsoDate(tlParam) ? mondayOf(tlParam) : homeWindow
-  const timelineDays = Array.from({ length: 28 }, (_, i) => addDays(windowStart, i))
+  // Jobs and crews timeline (office): always the next 30 days from today
+  // (Georgia), so it rolls forward on its own every day. Dave, Dec 14.
+  const timelineDays = Array.from({ length: 30 }, (_, i) => addDays(today, i))
   const timeline = office ? await loadTimeline(supabase, timelineDays) : []
 
   const docs = (docsResult.data ?? []) as DocumentRow[]
@@ -162,8 +159,6 @@ export default async function AdminHome({
           days={timelineDays}
           rows={timeline}
           today={today}
-          windowStart={windowStart}
-          homeWindow={homeWindow}
         />
       ) : null}
 
