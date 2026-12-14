@@ -1309,6 +1309,7 @@ a.adm-row:hover {
 .adm .adm-tool-btn-danger:hover { background: var(--adm-bad-bg); border-color: #f3c2c2; color: var(--adm-bad); }
 .adm .adm-tool-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(208, 22, 28, 0.25); }
 .adm-dialog {
+  position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100vh - 2rem);
   border: 0; border-radius: var(--adm-radius-lg); padding: 1.4rem 1.5rem 1.2rem;
   width: min(440px, calc(100vw - 2rem));
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
