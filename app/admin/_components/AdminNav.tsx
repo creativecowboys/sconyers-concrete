@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import type { Role } from '@/lib/admin/types'
 import Icon, { type IconName } from './Icons'
 
-type Item = { href: string; label: string; icon: IconName; officeOnly?: boolean; hint?: string }
+/** `settings`: tucked under Settings at the foot of the rail, not in the main list (Dave, Dec 14). */
+type Item = { href: string; label: string; icon: IconName; officeOnly?: boolean; hint?: string; settings?: boolean }
 
 const ITEMS: Item[] = [
   { href: '/admin', label: 'Home', icon: 'home' },
@@ -14,9 +15,9 @@ const ITEMS: Item[] = [
   { href: '/admin/upload', label: 'Upload', icon: 'upload' },
   { href: '/admin/media', label: 'Photos', icon: 'photos' },
   { href: '/admin/docs', label: 'Docs', icon: 'docs', hint: 'Shared files and forms' },
-  { href: '/admin/google', label: 'Google', icon: 'google', officeOnly: true, hint: 'Photos waiting for the listing' },
-  { href: '/admin/schedule', label: 'Schedule', icon: 'calendar', officeOnly: true, hint: 'Who is on which job, by day' },
+    { href: '/admin/schedule', label: 'Schedule', icon: 'calendar', officeOnly: true, hint: 'Who is on which job, by day' },
   { href: '/admin/crews', label: 'Crews', icon: 'crews', officeOnly: true, hint: 'Calendar links and crew list' },
+  { href: '/admin/google', label: 'Google', icon: 'google', officeOnly: true, hint: 'Photos waiting for the listing', settings: true },
 ]
 
 function isActive(pathname: string | null, href: string) {
@@ -39,9 +40,25 @@ export default function AdminNav({ role, variant }: { role: Role; variant: 'side
   const items = ITEMS.filter((item) => !item.officeOnly || role === 'office')
 
   if (variant === 'side') {
-    return (
+    return <SideNav items={items} pathname={pathname} />
+  }
+
+  return <TabBar items={items} pathname={pathname} />
+}
+
+function SideNav({ items, pathname }: { items: Item[]; pathname: string | null }) {
+  const main = items.filter((item) => !item.settings)
+  const settings = items.filter((item) => item.settings)
+  const settingsActive = settings.some((item) => isActive(pathname, item.href))
+  const [open, setOpen] = useState(settingsActive)
+  useEffect(() => {
+    if (settingsActive) setOpen(true)
+  }, [settingsActive])
+
+  return (
+    <>
       <nav className="adm-side-nav" aria-label="Admin sections">
-        {items.map((item) => (
+        {main.map((item) => (
           <Link
             key={item.href}
             href={item.href}
@@ -52,10 +69,38 @@ export default function AdminNav({ role, variant }: { role: Role; variant: 'side
           </Link>
         ))}
       </nav>
-    )
-  }
 
-  return <TabBar items={items} pathname={pathname} />
+      {settings.length > 0 ? (
+        <div className="adm-side-settings">
+          {open ? (
+            <nav className="adm-side-nav adm-side-settings-list" id="adm-settings-list" aria-label="Settings">
+              {settings.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActive(pathname, item.href) ? 'page' : undefined}
+                >
+                  <Icon name={item.icon} />
+                  <span>{item.label}</span>
+                </Link>
+              ))}
+            </nav>
+          ) : null}
+          <button
+            type="button"
+            className="adm-side-settings-btn"
+            aria-expanded={open}
+            aria-controls="adm-settings-list"
+            onClick={() => setOpen((value) => !value)}
+          >
+            <Icon name="settings" />
+            <span>Settings</span>
+            <span className="adm-side-settings-caret" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+    </>
+  )
 }
 
 function TabBar({ items, pathname }: { items: Item[]; pathname: string | null }) {
@@ -80,9 +125,10 @@ function TabBar({ items, pathname }: { items: Item[]; pathname: string | null })
             aria-label="More sections"
             onClick={(event) => event.stopPropagation()}
           >
-            {rest.map((item) => (
+            {rest.map((item, i) => (
+              <Fragment key={item.href}>
+              {item.settings && !rest[i - 1]?.settings ? <p className="adm-sheet-heading">Settings</p> : null}
               <Link
-                key={item.href}
                 href={item.href}
                 className="adm-sheet-link"
                 aria-current={isActive(pathname, item.href) ? 'page' : undefined}
@@ -95,6 +141,7 @@ function TabBar({ items, pathname }: { items: Item[]; pathname: string | null })
                   {item.hint ? <small>{item.hint}</small> : null}
                 </span>
               </Link>
+              </Fragment>
             ))}
           </div>
         </div>
