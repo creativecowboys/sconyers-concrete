@@ -4,15 +4,14 @@ import { getOrigin } from '@/lib/admin/origin'
 import type { Crew } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
 import { isIsoDate } from '@/lib/admin/week'
+import CrewHeader from './CrewHeader'
 import CopyField from '../_components/CopyField'
 import SubmitButton from '../_components/SubmitButton'
 import {
   createCrew,
   createCrewEvent,
-  deleteCrew,
   deleteCrewEvent,
   rotateFeedToken,
-  updateCrew,
 } from './actions'
 
 type Search = Record<string, string | string[] | undefined>
@@ -33,7 +32,7 @@ const ERRORS: Record<string, string> = {
   'crew-name': 'Give the crew a name.',
   event: 'A schedule entry needs a crew, a title and a start date.',
   save: 'That did not save. Try again.',
-  confirm: 'Tick the box to confirm before deleting a crew.',
+  confirm: 'Confirm before deleting a crew.',
 }
 
 /** "08:00:00" → "8:00 AM". */
@@ -213,41 +212,7 @@ export default async function CrewsPage({
 
             return (
               <div key={crew.id} className="adm-card">
-                <h2 className="adm-mb">{crew.name}</h2>
-
-                <div className="adm-crew-manage adm-mb">
-                  <details>
-                    <summary>Edit crew</summary>
-                    <form action={updateCrew} className="adm-mt">
-                      <input type="hidden" name="id" value={crew.id} />
-                      <label className="adm-field">
-                        <span className="adm-field-label">Crew name</span>
-                        <input type="text" name="name" required defaultValue={crew.name} />
-                      </label>
-                      <SubmitButton className="adm-btn adm-btn-primary" pendingLabel="Saving…">
-                        Save name
-                      </SubmitButton>
-                    </form>
-                  </details>
-                  <details>
-                    <summary>Delete crew</summary>
-                    <form action={deleteCrew} className="adm-mt">
-                      <input type="hidden" name="id" value={crew.id} />
-                      <p className="adm-small adm-muted adm-mb">
-                        This removes {crew.name}, its calendar link and its{' '}
-                        {crewEvents.length === 0 ? 'schedule entries' : `${crewEvents.length} upcoming schedule ${crewEvents.length === 1 ? 'entry' : 'entries'}`}.
-                        Jobs that had this crew are kept, with no crew set. It can&apos;t be undone.
-                      </p>
-                      <label className="adm-check adm-mb">
-                        <input type="checkbox" name="confirm" value="yes" required />
-                        <span>Yes, delete {crew.name}</span>
-                      </label>
-                      <SubmitButton className="adm-btn adm-btn-danger" pendingLabel="Deleting…">
-                        Delete crew
-                      </SubmitButton>
-                    </form>
-                  </details>
-                </div>
+                <CrewHeader id={crew.id} name={crew.name} upcoming={crewEvents.length} />
 
                 <CopyField value={feedUrl} label="Calendar subscription link" />
 

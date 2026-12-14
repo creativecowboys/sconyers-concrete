@@ -36,10 +36,6 @@ export default function JobForm({
       <label className="adm-field">
         <span className="adm-field-label">
           Job name <span className="adm-req">*</span>
-          <span className="adm-field-hint">
-            What the crew calls it. This is the name the field picks from when
-            they upload photos, so keep it recognisable.
-          </span>
         </span>
         <input type="text" name="name" defaultValue={job?.name ?? ''} required />
       </label>
@@ -47,7 +43,6 @@ export default function JobForm({
       <label className="adm-field">
         <span className="adm-field-label">
           General contractor / client
-          <span className="adm-field-hint">Who Sconyers is pouring for.</span>
         </span>
         <input type="text" name="client_name" defaultValue={job?.client_name ?? ''} />
       </label>
@@ -95,11 +90,11 @@ export default function JobForm({
       <label className="adm-field">
         <span className="adm-field-label">
           Crew
-          <span className="adm-field-hint">
-            {crews.length === 0
-              ? 'No crews set up yet. Add one on the Crews page and it will show here.'
-              : 'Every weekday from the start date to the finish date goes on this crew\u2019s calendar. Add a finish date to put the crew on the schedule.'}
-          </span>
+          {crews.length === 0 && (
+            <span className="adm-field-hint">
+              No crews set up yet. Add one on the Crews page and it will show here.
+            </span>
+          )}
         </span>
         <select name="crew_id" defaultValue={job?.crew_id ?? ''}>
           <option value="">No crew yet</option>
@@ -121,9 +116,6 @@ export default function JobForm({
       <label className="adm-field">
         <span className="adm-field-label">
           Notes
-          <span className="adm-field-hint">
-            Anything the crew should see when they pull this job up on a phone.
-          </span>
         </span>
         <textarea name="notes" defaultValue={job?.notes ?? ''} />
       </label>

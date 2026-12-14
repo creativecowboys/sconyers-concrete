@@ -1294,9 +1294,30 @@ a.adm-row:hover {
 }
 .adm-file-remove:hover { background: var(--adm-bad-bg); color: var(--adm-bad); }
 
-/* ── CREWS: edit / delete ─────────────────────────────────────────────────── */
-.adm-crew-manage { display: grid; gap: 0.6rem; }
-@media (min-width: 720px) { .adm-crew-manage { grid-template-columns: 1fr 1fr; align-items: start; } }
+/* ── CREWS: rename / delete (icon buttons + confirm dialog) ─────────────── */
+.adm-crew-head { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1rem; }
+.adm-crew-head h2 { margin: 0; flex: 1 1 auto; min-width: 0; }
+.adm-crew-head-edit input[type='text'] { flex: 1 1 auto; min-width: 0; }
+.adm-crew-actions { display: flex; gap: 0.25rem; flex: none; }
+.adm .adm-tool-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px;
+  border: 1px solid transparent; border-radius: 10px;
+  background: transparent; color: var(--adm-muted); cursor: pointer;
+}
+.adm .adm-tool-btn:hover { background: var(--adm-surface-2); border-color: var(--adm-line); color: var(--adm-ink); }
+.adm .adm-tool-btn-danger:hover { background: var(--adm-bad-bg); border-color: #f3c2c2; color: var(--adm-bad); }
+.adm .adm-tool-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(208, 22, 28, 0.25); }
+.adm-dialog {
+  border: 0; border-radius: var(--adm-radius-lg); padding: 1.4rem 1.5rem 1.2rem;
+  width: min(440px, calc(100vw - 2rem));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+  color: var(--adm-ink); font-family: inherit;
+}
+.adm-dialog::backdrop { background: rgba(20, 20, 15, 0.45); }
+.adm-dialog h3 { margin: 0 0 0.6rem; font-size: 1.15rem; }
+.adm-dialog p { margin: 0 0 1.2rem; font-size: 0.94rem; line-height: 1.5; }
+.adm-dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .adm .adm-btn-danger { background: var(--adm-bad); border-color: var(--adm-bad); color: #fff; }
 .adm .adm-btn-danger:hover { background: #8f1414; border-color: #8f1414; }
 

@@ -44,10 +44,6 @@ export default function JobTypeFields({ job }: { job?: Defaults }) {
       <fieldset className="adm-field adm-fieldset">
         <legend className="adm-field-label">
           Job type
-          <span className="adm-field-hint">
-            Day rate: a set rate per crew-day, labor only. 80/20: a won contract,
-            80% to the crew, 20% to Sconyers, billed off a Schedule of Values.
-          </span>
         </legend>
         <div className="adm-seg" role="radiogroup" aria-label="Job type">
           {JOB_TYPES.map((value) => (
@@ -72,7 +68,6 @@ export default function JobTypeFields({ job }: { job?: Defaults }) {
             <label className="adm-field">
               <span className="adm-field-label">
                 Day rate ($)
-                <span className="adm-field-hint">Per crew-day, labor only.</span>
               </span>
               <input
                 type="number"
@@ -88,7 +83,6 @@ export default function JobTypeFields({ job }: { job?: Defaults }) {
             <label className="adm-field">
               <span className="adm-field-label">
                 Days bid
-                <span className="adm-field-hint">Crew-days the job was bid at.</span>
               </span>
               <input
                 type="number"
@@ -119,7 +113,6 @@ export default function JobTypeFields({ job }: { job?: Defaults }) {
             <label className="adm-field">
               <span className="adm-field-label">
                 Contract amount ($)
-                <span className="adm-field-hint">The contract Sconyers won.</span>
               </span>
               <input
                 type="number"
@@ -135,7 +128,6 @@ export default function JobTypeFields({ job }: { job?: Defaults }) {
             <label className="adm-field">
               <span className="adm-field-label">
                 Crew share (%)
-                <span className="adm-field-hint">Usually 80. Sconyers keeps the rest.</span>
               </span>
               <input
                 type="number"
