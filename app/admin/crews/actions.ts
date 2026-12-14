@@ -101,3 +101,47 @@ export async function deleteCrewEvent(formData: FormData) {
   revalidatePath('/admin/schedule')
   redirect('/admin/crews')
 }
+
+export async function updateCrew(formData: FormData) {
+  await requireOffice()
+  const id = text(formData, 'id')
+  const name = text(formData, 'name')
+  if (!id) redirect('/admin/crews')
+  if (!name) redirect('/admin/crews?error=crew-name')
+
+  const supabase = await createClient()
+  const { error } = await supabase.from('crews').update({ name }).eq('id', id)
+  if (error) {
+    console.error('[admin/crews] rename failed:', error.message)
+    redirect('/admin/crews?error=save')
+  }
+
+  revalidatePath('/admin/crews')
+  revalidatePath('/admin/schedule')
+  revalidatePath('/admin')
+  redirect('/admin/crews?saved=1')
+}
+
+/**
+ * Deletes the crew. Its schedule entries go with it (on delete cascade) and any
+ * job that had it as the crew is left with no crew (on delete set null). The
+ * form makes you tick a box first, so a stray tap can't do it.
+ */
+export async function deleteCrew(formData: FormData) {
+  await requireOffice()
+  const id = text(formData, 'id')
+  if (!id) redirect('/admin/crews')
+  if (text(formData, 'confirm') !== 'yes') redirect('/admin/crews?error=confirm')
+
+  const supabase = await createClient()
+  const { error } = await supabase.from('crews').delete().eq('id', id)
+  if (error) {
+    console.error('[admin/crews] delete crew failed:', error.message)
+    redirect('/admin/crews?error=save')
+  }
+
+  revalidatePath('/admin/crews')
+  revalidatePath('/admin/schedule')
+  revalidatePath('/admin')
+  redirect('/admin/crews?deleted=1')
+}
