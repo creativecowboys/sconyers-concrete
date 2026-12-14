@@ -1090,6 +1090,123 @@ a.adm-row:hover {
 .adm details[open] > summary::before { transform: rotate(45deg); }
 .adm details[open] { padding-bottom: 0.95rem; }
 
+/* ── CREW SCHEDULE BOARD (/admin/schedule) ───────────────────────────────────
+   Laptop: crews down the side, days across. Phone: one card per day, today
+   first — a seven-column grid does not fit a phone and this admin never
+   scrolls sideways. Same job, same colour, on every crew's row.
+   ------------------------------------------------------------------------- */
+.adm-sched-nav { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.adm-sched-board { display: none; }
+.adm-sched-days { display: block; }
+.adm-sched-daycard h2 { font-size: 1.05rem; margin-bottom: 0.7rem; }
+.adm-sched-daycard.adm-sched-today { border-color: var(--adm-accent); box-shadow: 0 0 0 1px var(--adm-accent); }
+.adm-sched-daylist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.adm-sched-daylist li { display: grid; gap: 0.3rem; }
+.adm-sched-daycrew { font-weight: 650; font-size: 0.92rem; }
+.adm-sched-daychips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+
+@media (min-width: 720px) {
+  .adm-sched-board { display: block; }
+  .adm-sched-days { display: none; }
+}
+
+.adm-sched-grid {
+  display: grid;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius-lg);
+  box-shadow: var(--adm-shadow);
+  overflow: hidden;
+}
+.adm-sched-row { display: contents; }
+.adm-sched-corner,
+.adm-sched-day {
+  padding: 0.65rem 0.6rem;
+  font-size: 0.8rem;
+  color: var(--adm-muted);
+  background: var(--adm-surface-2);
+  border-bottom: 1px solid var(--adm-line);
+}
+.adm-sched-corner { font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.7rem; }
+.adm-sched-day strong { color: var(--adm-ink); margin-right: 0.2rem; }
+.adm-sched-day.adm-sched-today { color: var(--adm-accent); background: var(--adm-accent-soft); }
+.adm-sched-day.adm-sched-today strong { color: var(--adm-accent); }
+.adm-sched-crew {
+  padding: 0.7rem 0.6rem;
+  font-weight: 650;
+  font-size: 0.92rem;
+  border-bottom: 1px solid var(--adm-line);
+  border-right: 1px solid var(--adm-line);
+}
+.adm-sched-cell {
+  position: relative;
+  min-height: 72px;
+  padding: 0.4rem 0.35rem 1.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  border-bottom: 1px solid var(--adm-line);
+  border-left: 1px solid var(--adm-line);
+  min-width: 0;
+}
+.adm-sched-cell.adm-sched-weekend { background: var(--adm-surface-2); }
+.adm-sched-cell.adm-sched-today { background: #fff8f8; }
+.adm-sched-grid > .adm-sched-row:last-child > * { border-bottom: 0; }
+
+.adm a.adm-sched-add {
+  position: absolute;
+  left: 0.35rem;
+  right: 0.35rem;
+  bottom: 0.3rem;
+  height: 1.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--adm-line-strong);
+  border-radius: 8px;
+  color: var(--adm-faint);
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.adm-sched-cell:hover .adm-sched-add,
+.adm a.adm-sched-add:focus-visible { opacity: 1; text-decoration: none; }
+.adm a.adm-sched-add:hover { color: var(--adm-accent); border-color: var(--adm-accent); text-decoration: none; }
+@media (hover: none) { .adm a.adm-sched-add { opacity: 1; } }
+
+.adm-sched-chip,
+.adm a.adm-sched-chip {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 7px;
+  border-left: 3px solid currentColor;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.25;
+  min-width: 0;
+}
+.adm a.adm-sched-chip:hover { text-decoration: none; filter: brightness(0.96); }
+.adm-sched-chip-name {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  min-width: 0;
+}
+.adm-sched-chip-time { font-weight: 500; opacity: 0.8; flex: none; font-size: 0.72rem; }
+.adm .adm-sched-chip-none { background: #eeeeea; color: #3f3f3a; }
+.adm .adm-sched-chip-t0 { background: #e6effb; color: #1e4f8f; }
+.adm .adm-sched-chip-t1 { background: #e7f5ec; color: #17603a; }
+.adm .adm-sched-chip-t2 { background: #fdf0e0; color: #8a4b00; }
+.adm .adm-sched-chip-t3 { background: #f2e9fb; color: #5b2a91; }
+.adm .adm-sched-chip-t4 { background: #e3f5f5; color: #0f5f61; }
+.adm .adm-sched-chip-t5 { background: #fbe9f1; color: #8f1f55; }
+.adm .adm-sched-chip-t6 { background: #f1f3dd; color: #55600c; }
+.adm .adm-sched-chip-t7 { background: #ebebf7; color: #33367f; }
+
 /* ── DROP ZONE (upload page) ─────────────────────────────────────────────── */
 /* The whole box is the <label> for a visually hidden file input: tap it on a
    phone to open the picker, or drag files onto it on a laptop. */

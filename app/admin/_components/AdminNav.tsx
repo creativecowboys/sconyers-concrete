@@ -15,7 +15,8 @@ const ITEMS: Item[] = [
   { href: '/admin/media', label: 'Photos', icon: 'photos' },
   { href: '/admin/docs', label: 'Docs', icon: 'docs', hint: 'Shared files and forms' },
   { href: '/admin/google', label: 'Google', icon: 'google', officeOnly: true, hint: 'Photos waiting for the listing' },
-  { href: '/admin/crews', label: 'Crews', icon: 'crews', officeOnly: true, hint: 'Schedule and calendar links' },
+  { href: '/admin/schedule', label: 'Schedule', icon: 'calendar', officeOnly: true, hint: 'Who is on which job, by day' },
+  { href: '/admin/crews', label: 'Crews', icon: 'crews', officeOnly: true, hint: 'Calendar links and crew list' },
 ]
 
 function isActive(pathname: string | null, href: string) {

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireOffice } from '@/lib/admin/auth'
 import { createClient } from '@/lib/supabase/server'
+import { isIsoDate } from '@/lib/admin/week'
 
 function text(formData: FormData, key: string) {
   const value = formData.get(key)
@@ -81,7 +82,10 @@ export async function createCrewEvent(formData: FormData) {
   }
 
   revalidatePath('/admin/crews')
-  redirect('/admin/crews')
+  revalidatePath('/admin/schedule')
+  // Came from the schedule board's "+": go back to that week.
+  const back = text(formData, 'back')
+  redirect(isIsoDate(back) ? `/admin/schedule?week=${back}` : '/admin/crews')
 }
 
 export async function deleteCrewEvent(formData: FormData) {
@@ -94,5 +98,6 @@ export async function deleteCrewEvent(formData: FormData) {
   if (error) console.error('[admin/crews] delete event failed:', error.message)
 
   revalidatePath('/admin/crews')
+  revalidatePath('/admin/schedule')
   redirect('/admin/crews')
 }
