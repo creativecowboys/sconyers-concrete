@@ -1293,3 +1293,103 @@ a.adm-row:hover {
   cursor: pointer;
 }
 .adm-file-remove:hover { background: var(--adm-bad-bg); color: var(--adm-bad); }
+
+/* ── HOME: JOBS AND CREWS TIMELINE ───────────────────────────────────────────
+   One line per job (grey duration bar) and one per crew booked on it (blocks).
+   Every line is its own grid with the same columns, so bars and blocks line up
+   with the day cells under them. Four weeks is too wide for a phone, so this
+   one card scrolls sideways there with the names pinned on the left.
+   ------------------------------------------------------------------------- */
+.adm-tl-wrap { margin-bottom: 2rem; scroll-margin-top: 1rem; }
+.adm-tl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0.75rem; margin-bottom: 0.75rem; }
+.adm-tl-head h2 { margin-bottom: 0.2rem; }
+.adm-tl {
+  --tl-label: 118px;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius-lg);
+  box-shadow: var(--adm-shadow);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+@media (min-width: 720px) { .adm-tl { --tl-label: 190px; } }
+.adm-tl-line {
+  display: grid;
+  grid-template-columns: var(--tl-label) repeat(var(--tl-days), minmax(26px, 1fr));
+  min-width: calc(var(--tl-label) + var(--tl-days) * 26px);
+  align-items: stretch;
+}
+.adm-tl-line > * { grid-row: 1; }
+.adm-tl-label {
+  grid-column: 1;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--adm-surface);
+  border-right: 1px solid var(--adm-line);
+  padding: 0.45rem 0.6rem;
+  min-width: 0;
+}
+.adm-tl-dates { border-bottom: 1px solid var(--adm-line); background: var(--adm-surface-2); }
+.adm-tl-dates .adm-tl-label { background: var(--adm-surface-2); }
+.adm-tl-date {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 1.15rem 0 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--adm-muted);
+}
+.adm-tl-month {
+  position: absolute;
+  top: 0.3rem;
+  left: 3px;
+  white-space: nowrap;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--adm-ink);
+}
+.adm-tl-date.adm-tl-today { color: #fff; }
+.adm-tl-date.adm-tl-today span:last-child {
+  background: var(--adm-accent);
+  border-radius: 999px;
+  width: 1.3rem; height: 1.3rem;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.adm-tl-cell { border-left: 1px solid transparent; }
+.adm-tl-weekend { background: var(--adm-surface-2); }
+.adm-tl-monday { border-left: 1px solid var(--adm-line); }
+.adm-tl-cell.adm-tl-today { background: #fff3f3; box-shadow: inset 1px 0 0 #f3b6b8, inset -1px 0 0 #f3b6b8; }
+.adm-tl-job { border-bottom: 1px solid var(--adm-line); padding-bottom: 0.35rem; min-width: calc(var(--tl-label) + var(--tl-days) * 26px); }
+.adm-tl-job:last-child { border-bottom: 0; }
+.adm a.adm-tl-jobname { color: inherit; font-weight: 400; display: block; }
+.adm a.adm-tl-jobname:hover { text-decoration: none; background: var(--adm-surface-2); }
+.adm-tl-jobname strong { display: block; font-size: 0.92rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-tl-jobname small { display: block; color: var(--adm-muted); font-size: 0.74rem; }
+.adm-tl-bar {
+  align-self: center;
+  height: 14px;
+  margin: 0 1px;
+  border-radius: 7px;
+  background: #b9b9b0;
+  z-index: 1;
+}
+.adm-tl-cut-left { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
+.adm-tl-cut-right { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0; }
+.adm-tl-crew { font-size: 0.8rem; font-weight: 600; color: var(--adm-muted); padding-left: 1.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-tl-lane .adm-tl-label { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.adm-tl-block {
+  align-self: center;
+  z-index: 1;
+  margin: 3px 1px;
+  min-height: 18px;
+  border-radius: 6px;
+  background: #2f6fc2;
+  color: #fff;
+}
+.adm-tl-block-out {
+  background: repeating-linear-gradient(135deg, var(--adm-bad) 0 6px, #d94a4a 6px 12px);
+}
+.adm-tl-flags { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.35rem 0.6rem 0.2rem; position: sticky; left: 0; width: max-content; max-width: min(100%, 92vw); }
