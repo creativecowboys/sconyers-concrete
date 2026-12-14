@@ -70,7 +70,6 @@
   line-height: 1.2;
   font-weight: 700;
   color: var(--adm-ink);
-  margin: 0;
 }
 
 /* Page titles take the site's condensed face, so the admin still feels like
@@ -84,7 +83,7 @@
 }
 .adm h2 { font-size: 1.15rem; letter-spacing: -0.015em; }
 .adm h3 { font-size: 1.02rem; font-weight: 650; }
-.adm p { line-height: 1.55; margin: 0; }
+.adm p { line-height: 1.55; }
 /* Inline links only. Buttons are excluded because this rule would otherwise
    outrank .adm-btn-primary (0,1,0) and paint every button-shaped <Link> dark
    red — unreadable on the red fill.
@@ -661,6 +660,22 @@ a.adm-row:hover {
 }
 .adm-check span { font-size: 0.94rem; font-weight: 600; }
 .adm-check small { display: block; font-weight: 400; color: var(--adm-muted); }
+
+/* Group headings inside a long form (the job form): The job / Schedule /
+   Billing / Notes. A rule above each one after the first. */
+.adm h3.adm-form-section {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--adm-accent);
+  margin: 0 0 1rem;
+}
+.adm h3.adm-form-section ~ h3.adm-form-section {
+  margin-top: 1.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--adm-line);
+}
 
 /* ── BUTTONS ─────────────────────────────────────────────────────────────── */
 .adm-btn {
