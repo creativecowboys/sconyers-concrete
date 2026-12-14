@@ -2,41 +2,145 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import type { Role } from '@/lib/admin/types'
+import Icon, { type IconName } from './Icons'
 
-type Item = { href: string; label: string; officeOnly?: boolean }
+type Item = { href: string; label: string; icon: IconName; officeOnly?: boolean; hint?: string }
 
 const ITEMS: Item[] = [
-  { href: '/admin', label: 'Home' },
-  { href: '/admin/jobs', label: 'Jobs' },
-  { href: '/admin/upload', label: 'Upload' },
-  { href: '/admin/media', label: 'Photos' },
-  { href: '/admin/docs', label: 'Docs' },
-  { href: '/admin/google', label: 'Google', officeOnly: true },
-  { href: '/admin/crews', label: 'Crews', officeOnly: true },
+  { href: '/admin', label: 'Home', icon: 'home' },
+  { href: '/admin/jobs', label: 'Jobs', icon: 'jobs' },
+  { href: '/admin/upload', label: 'Upload', icon: 'upload' },
+  { href: '/admin/media', label: 'Photos', icon: 'photos' },
+  { href: '/admin/docs', label: 'Docs', icon: 'docs', hint: 'Shared files and forms' },
+  { href: '/admin/google', label: 'Google', icon: 'google', officeOnly: true, hint: 'Photos waiting for the listing' },
+  { href: '/admin/crews', label: 'Crews', icon: 'crews', officeOnly: true, hint: 'Schedule and calendar links' },
 ]
 
-export default function AdminNav({ role }: { role: Role }) {
-  const pathname = usePathname()
+function isActive(pathname: string | null, href: string) {
+  return href === '/admin'
+    ? pathname === '/admin'
+    : pathname === href || Boolean(pathname?.startsWith(`${href}/`))
+}
 
+/**
+ * The admin's navigation, in two shapes:
+ *   side — the left rail on a laptop (980px and up): every section, icon + label.
+ *   tabs — the bottom tab bar on a phone, where the thumb is. Five slots: Home,
+ *          Jobs, Upload (raised, red — the one thing the field does most),
+ *          Photos, and a fifth. Field crews get Docs there; the office has
+ *          two more sections, so the fifth is "More", which opens a sheet.
+ * Which one shows is CSS only (see .adm-side / .adm-tabs in admin.css).
+ */
+export default function AdminNav({ role, variant }: { role: Role; variant: 'side' | 'tabs' }) {
+  const pathname = usePathname()
   const items = ITEMS.filter((item) => !item.officeOnly || role === 'office')
 
-  return (
-    <nav className="adm-nav" aria-label="Admin sections">
-      <div className="adm-nav-inner">
-        {items.map((item) => {
-          const active =
-            item.href === '/admin'
-              ? pathname === '/admin'
-              : pathname === item.href || pathname?.startsWith(`${item.href}/`)
+  if (variant === 'side') {
+    return (
+      <nav className="adm-side-nav" aria-label="Admin sections">
+        {items.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={isActive(pathname, item.href) ? 'page' : undefined}
+          >
+            <Icon name={item.icon} />
+            <span>{item.label}</span>
+          </Link>
+        ))}
+      </nav>
+    )
+  }
 
-          return (
-            <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined}>
-              {item.label}
-            </Link>
-          )
-        })}
-      </div>
-    </nav>
+  return <TabBar items={items} pathname={pathname} />
+}
+
+function TabBar({ items, pathname }: { items: Item[]; pathname: string | null }) {
+  const [open, setOpen] = useState(false)
+
+  // Close the sheet whenever the page changes.
+  useEffect(() => setOpen(false), [pathname])
+
+  const primary = items.slice(0, 4)
+  const rest = items.slice(4)
+  const single = rest.length === 1 ? rest[0] : null
+  const moreActive = rest.some((item) => isActive(pathname, item.href))
+
+  return (
+    <>
+      {open ? (
+        <div className="adm-sheet-backdrop" onClick={() => setOpen(false)}>
+          <div
+            className="adm-sheet"
+            id="adm-more-sheet"
+            role="dialog"
+            aria-label="More sections"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {rest.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="adm-sheet-link"
+                aria-current={isActive(pathname, item.href) ? 'page' : undefined}
+              >
+                <span className="adm-sheet-icon">
+                  <Icon name={item.icon} />
+                </span>
+                <span>
+                  <strong>{item.label}</strong>
+                  {item.hint ? <small>{item.hint}</small> : null}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <nav className="adm-tabs" aria-label="Admin sections">
+        {primary.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={item.href === '/admin/upload' ? 'adm-tab adm-tab-upload' : 'adm-tab'}
+            aria-current={isActive(pathname, item.href) ? 'page' : undefined}
+          >
+            <span className="adm-tab-icon">
+              <Icon name={item.icon} />
+            </span>
+            <span>{item.label}</span>
+          </Link>
+        ))}
+
+        {single ? (
+          <Link
+            href={single.href}
+            className="adm-tab"
+            aria-current={isActive(pathname, single.href) ? 'page' : undefined}
+          >
+            <span className="adm-tab-icon">
+              <Icon name={single.icon} />
+            </span>
+            <span>{single.label}</span>
+          </Link>
+        ) : rest.length > 1 ? (
+          <button
+            type="button"
+            className="adm-tab"
+            aria-expanded={open}
+            aria-controls="adm-more-sheet"
+            aria-current={moreActive ? 'page' : undefined}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <span className="adm-tab-icon">
+              <Icon name="more" />
+            </span>
+            <span>More</span>
+          </button>
+        ) : null}
+      </nav>
+    </>
   )
 }

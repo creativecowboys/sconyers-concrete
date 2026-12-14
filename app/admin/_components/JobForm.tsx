@@ -31,8 +31,7 @@ export default function JobForm({
 
       {job ? <input type="hidden" name="id" value={job.id} /> : null}
 
-      {/* Day rate or 80/20, and the numbers that go with it. Client-side only for the toggle and the live split. */}
-      <JobTypeFields job={job} />
+      <h3 className="adm-form-section">The job</h3>
 
       <label className="adm-field">
         <span className="adm-field-label">
@@ -68,6 +67,8 @@ export default function JobForm({
           <input type="text" name="county" defaultValue={job?.county ?? ''} />
         </label>
       </div>
+
+      <h3 className="adm-form-section">Schedule</h3>
 
       <label className="adm-field">
         <span className="adm-field-label">Status</span>
@@ -109,6 +110,13 @@ export default function JobForm({
           ))}
         </select>
       </label>
+
+      <h3 className="adm-form-section">Billing</h3>
+
+      {/* Day rate or 80/20, and the numbers that go with it. Client-side only for the toggle and the live split. */}
+      <JobTypeFields job={job} />
+
+      <h3 className="adm-form-section">Notes for the crew</h3>
 
       <label className="adm-field">
         <span className="adm-field-label">

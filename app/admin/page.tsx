@@ -7,6 +7,7 @@ import { summarize, type SovInput, type SovSummary } from '@/lib/admin/sov'
 import type { DocumentRow } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
 import DocsCard from './_components/DocsCard'
+import Icon, { type IconName } from './_components/Icons'
 import JobHealthPanel from './_components/JobHealthPanel'
 
 type Search = Record<string, string | string[] | undefined>
@@ -113,11 +114,12 @@ export default async function AdminHome({
     <>
       <div className="adm-page-head">
         <div>
+          <p className="adm-eyebrow">{formatLongDate(today)}</p>
           <h1>Howdy, {displayName(profile).split(' ')[0]}</h1>
           <p>
             {office
-              ? 'Office view — you can create jobs, review photos and run the crew schedule.'
-              : 'Field view — pull up a job and send in photos.'}
+              ? 'Create jobs, check on the crews and keep the photos moving.'
+              : 'Pull up a job and send in photos.'}
           </p>
         </div>
       </div>
@@ -129,32 +131,25 @@ export default async function AdminHome({
         </div>
       ) : null}
 
-      <JobHealthPanel jobs={health} />
-
-      <div className="adm-stack adm-mt-lg">
-        <Link href="/admin/upload" className="adm-btn adm-btn-primary adm-btn-block">
-          Upload jobsite photos or video
-        </Link>
-        <Link href="/admin/jobs" className="adm-btn adm-btn-block">
-          Look up a job
-        </Link>
-        <Link href="/admin/media" className="adm-btn adm-btn-block">
-          See the photo library
-        </Link>
+      {/* The everyday jobs, one tap each. Upload stays the page's one red thing. */}
+      <div className="adm-tiles" role="list">
+        <Tile href="/admin/upload" icon="upload" title="Upload photos" sub="Jobsite photos or video" primary />
+        <Tile href="/admin/jobs" icon="jobs" title="Jobs" sub="Look up a job" />
+        <Tile href="/admin/media" icon="photos" title="Photo library" sub="Everything on file" />
+        {office ? (
+          <>
+            <Tile href="/admin/jobs/new" icon="plus" title="New job" sub="Add it to the list" />
+            <Tile href="/admin/crews" icon="calendar" title="Crew schedule" sub="Days and calendar links" />
+          </>
+        ) : (
+          <Tile href="/admin/docs" icon="docs" title="Docs" sub="Shared files and forms" />
+        )}
       </div>
 
-      <DocsCard docs={docs} total={docsTotal} signed={docUrls} />
-
-      {office ? (
-        <div className="adm-stack adm-mt-lg">
-          <Link href="/admin/jobs/new" className="adm-btn adm-btn-block">
-            Add a new job
-          </Link>
-          <Link href="/admin/crews" className="adm-btn adm-btn-block">
-            Crew schedule &amp; calendar links
-          </Link>
-        </div>
-      ) : null}
+      <div className="adm-home-cols">
+        <JobHealthPanel jobs={health} />
+        <DocsCard docs={docs} total={docsTotal} signed={docUrls} />
+      </div>
 
       <div className="adm-note adm-mt-lg">
         <strong>Photos are on file the moment you send them.</strong> There is
@@ -164,5 +159,42 @@ export default async function AdminHome({
         video at 2290 Strawn Rd.
       </div>
     </>
+  )
+}
+
+/** "Monday, December 14" from a Georgia YYYY-MM-DD. */
+function formatLongDate(iso: string) {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+function Tile({
+  href,
+  icon,
+  title,
+  sub,
+  primary,
+}: {
+  href: string
+  icon: IconName
+  title: string
+  sub: string
+  primary?: boolean
+}) {
+  return (
+    <Link href={href} className={primary ? 'adm-tile adm-tile-primary' : 'adm-tile'} role="listitem">
+      <span className="adm-tile-icon">
+        <Icon name={icon} />
+      </span>
+      <span className="adm-tile-text">
+        <strong>{title}</strong>
+        <small>{sub}</small>
+      </span>
+    </Link>
   )
 }
