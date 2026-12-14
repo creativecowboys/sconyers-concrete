@@ -138,12 +138,32 @@ export default function UploadForm({
     (info) => info.seconds !== null && info.seconds > GBP_VIDEO_LIMITS.seconds
   )
 
-  async function onFilesPicked(event: React.ChangeEvent<HTMLInputElement>) {
-    const picked = Array.from(event.target.files ?? [])
-    setFiles(picked)
-    setStatus({ kind: 'idle' })
+  // Files come from the picker or from a drag-and-drop. Both ADD to what is
+  // already chosen (same file twice is ignored), so a laptop user can drop a
+  // second batch without losing the first. Anything that is not a photo or a
+  // video is left out, the same as the picker's `accept`.
+  const [dragging, setDragging] = useState(false)
+  const [skipped, setSkipped] = useState(0)
 
-    const videos = picked.filter((file) => file.type.startsWith('video/'))
+  async function addFiles(incoming: File[]) {
+    const media = incoming.filter(
+      (file) => file.type.startsWith('image/') || file.type.startsWith('video/')
+    )
+    setSkipped(incoming.length - media.length)
+    const key = (file: File) => `${file.name}|${file.size}|${file.lastModified}`
+    const seen = new Set(files.map(key))
+    const next = [...files, ...media.filter((file) => !seen.has(key(file)))]
+    await applyFiles(next)
+  }
+
+  async function applyFiles(next: File[]) {
+    setFiles(next)
+    setStatus({ kind: 'idle' })
+    // The input only reflects the picker, so clear it: picking the same file
+    // again after removing it must still fire onChange.
+    if (fileInputRef.current) fileInputRef.current.value = ''
+
+    const videos = next.filter((file) => file.type.startsWith('video/'))
     const info = await Promise.all(
       videos.map(async (file) => ({
         name: file.name,
@@ -152,6 +172,34 @@ export default function UploadForm({
       }))
     )
     setVideoInfo(info)
+  }
+
+  function onFilesPicked(event: React.ChangeEvent<HTMLInputElement>) {
+    void addFiles(Array.from(event.target.files ?? []))
+  }
+
+  function onDragOver(event: React.DragEvent<HTMLElement>) {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+    if (!dragging) setDragging(true)
+  }
+
+  function onDragLeave(event: React.DragEvent<HTMLElement>) {
+    // Leaving for a child element is not leaving the zone.
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+    setDragging(false)
+  }
+
+  function onDrop(event: React.DragEvent<HTMLElement>) {
+    event.preventDefault()
+    setDragging(false)
+    void addFiles(Array.from(event.dataTransfer.files ?? []))
+  }
+
+  function removeFile(index: number) {
+    setSkipped(0)
+    void applyFiles(files.filter((_, i) => i !== index))
   }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -233,6 +281,7 @@ export default function UploadForm({
     writePrefs({ ...prefs, jobLabel: jobLabel.trim() })
     setFiles([])
     setVideoInfo([])
+    setSkipped(0)
     if (fileInputRef.current) fileInputRef.current.value = ''
     setStatus({ kind: 'done', count: done })
   }
@@ -280,25 +329,73 @@ export default function UploadForm({
           />
         </label>
 
-        <label className="adm-field">
-          <span className="adm-field-label">
+        <div className="adm-field">
+          <span className="adm-field-label" id="adm-drop-label">
             Photos or video <span className="adm-req">*</span>
-            <span className="adm-field-hint">You can pick more than one.</span>
+            <span className="adm-field-hint">
+              Drag them in from your computer, or tap to choose. You can add more than one.
+            </span>
           </span>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*,video/*"
-            multiple
-            onChange={onFilesPicked}
-          />
-        </label>
+          <label
+            className={dragging ? 'adm-drop adm-drop-over' : 'adm-drop'}
+            onDragOver={onDragOver}
+            onDragEnter={onDragOver}
+            onDragLeave={onDragLeave}
+            onDrop={onDrop}
+          >
+            <input
+              ref={fileInputRef}
+              className="adm-sr"
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              aria-labelledby="adm-drop-label"
+              onChange={onFilesPicked}
+            />
+            <span className="adm-drop-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 16V4" />
+                <path d="m7 9 5-5 5 5" />
+                <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+              </svg>
+            </span>
+            <strong>{dragging ? 'Drop to add them' : 'Drag photos or video here'}</strong>
+            <span className="adm-drop-or">or</span>
+            <span className="adm-btn adm-btn-sm">Choose files</span>
+          </label>
+        </div>
+
+        {skipped > 0 ? (
+          <div className="adm-note adm-note-warn adm-mb">
+            {skipped === 1 ? 'One file was' : `${skipped} files were`} left out because only
+            photos and video can go here. Documents belong in Docs.
+          </div>
+        ) : null}
 
         {files.length > 0 ? (
-          <p className="adm-small adm-muted">
-            {files.length} file{files.length === 1 ? '' : 's'} ready ·{' '}
-            {formatBytes(files.reduce((total, file) => total + file.size, 0))}
-          </p>
+          <>
+            <p className="adm-small adm-muted">
+              {files.length} file{files.length === 1 ? '' : 's'} ready ·{' '}
+              {formatBytes(files.reduce((total, file) => total + file.size, 0))}
+            </p>
+            <ul className="adm-file-list">
+              {files.map((file, index) => (
+                <li key={`${file.name}|${file.size}|${file.lastModified}`}>
+                  <span className="adm-file-kind">{file.type.startsWith('video/') ? 'Video' : 'Photo'}</span>
+                  <span className="adm-file-name">{file.name}</span>
+                  <span className="adm-file-size">{formatBytes(file.size)}</span>
+                  <button
+                    type="button"
+                    className="adm-file-remove"
+                    aria-label={`Remove ${file.name}`}
+                    onClick={() => removeFile(index)}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         ) : null}
       </div>
 
@@ -451,7 +548,7 @@ export default function UploadForm({
           className="adm-btn adm-btn-primary adm-btn-block"
           disabled={uploading || !prefsLoaded}
         >
-          {uploading ? 'Sending…' : 'Send them in'}
+          {uploading ? 'Uploading…' : 'Upload'}
         </button>
       </div>
     </form>

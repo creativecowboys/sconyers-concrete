@@ -1089,3 +1089,90 @@ a.adm-row:hover {
 }
 .adm details[open] > summary::before { transform: rotate(45deg); }
 .adm details[open] { padding-bottom: 0.95rem; }
+
+/* ── DROP ZONE (upload page) ─────────────────────────────────────────────── */
+/* The whole box is the <label> for a visually hidden file input: tap it on a
+   phone to open the picker, or drag files onto it on a laptop. */
+.adm-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 190px;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  background: var(--adm-surface-2);
+  border: 2px dashed var(--adm-line-strong);
+  border-radius: var(--adm-radius-lg);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.adm-drop:hover { border-color: var(--adm-accent); background: var(--adm-accent-soft); }
+.adm-drop:focus-within { border-color: var(--adm-accent); box-shadow: 0 0 0 4px rgba(208, 22, 28, 0.16); }
+.adm-drop-over {
+  border-color: var(--adm-accent);
+  border-style: solid;
+  background: var(--adm-accent-soft);
+  transform: scale(1.01);
+}
+.adm-drop-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--adm-surface);
+  color: var(--adm-accent);
+  box-shadow: var(--adm-shadow);
+}
+.adm-drop strong { font-size: 1.05rem; }
+.adm-drop-or { font-size: 0.82rem; color: var(--adm-faint); }
+/* Children must not catch the drag, or dragleave fires on every child. */
+.adm-drop > *:not(input) { pointer-events: none; }
+
+.adm-file-list {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.adm-file-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 48px;
+  padding: 0.35rem 0.4rem 0.35rem 0.75rem;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius);
+  font-size: 0.9rem;
+}
+.adm-file-kind {
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--adm-muted);
+  background: var(--adm-bg);
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem;
+}
+.adm-file-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-file-size { flex: 0 0 auto; color: var(--adm-muted); font-variant-numeric: tabular-nums; }
+.adm-file-remove {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--adm-muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.adm-file-remove:hover { background: var(--adm-bad-bg); color: var(--adm-bad); }
