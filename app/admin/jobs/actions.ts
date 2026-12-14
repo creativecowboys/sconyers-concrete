@@ -163,6 +163,7 @@ export async function createJob(formData: FormData) {
   revalidatePath('/admin')
   revalidatePath('/admin/jobs')
   revalidatePath('/admin/crews')
+  revalidatePath('/admin/schedule')
   redirect(detailUrl(data.id, outcome))
 }
 
@@ -203,6 +204,7 @@ export async function updateJob(formData: FormData) {
   revalidatePath('/admin/jobs')
   revalidatePath(`/admin/jobs/${id}`)
   revalidatePath('/admin/crews')
+  revalidatePath('/admin/schedule')
   redirect(detailUrl(id, outcome))
 }
 

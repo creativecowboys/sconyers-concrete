@@ -139,7 +139,7 @@ export default async function AdminHome({
         {office ? (
           <>
             <Tile href="/admin/jobs/new" icon="plus" title="New job" sub="Add it to the list" />
-            <Tile href="/admin/crews" icon="calendar" title="Crew schedule" sub="Days and calendar links" />
+            <Tile href="/admin/schedule" icon="calendar" title="Crew schedule" sub="Who is where this week" />
           </>
         ) : (
           <Tile href="/admin/docs" icon="docs" title="Docs" sub="Shared files and forms" />

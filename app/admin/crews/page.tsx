@@ -3,6 +3,7 @@ import { formatDate } from '@/lib/admin/format'
 import { getOrigin } from '@/lib/admin/origin'
 import type { Crew } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
+import { isIsoDate } from '@/lib/admin/week'
 import CopyField from '../_components/CopyField'
 import SubmitButton from '../_components/SubmitButton'
 import { createCrew, createCrewEvent, deleteCrewEvent, rotateFeedToken } from './actions'
@@ -46,6 +47,11 @@ export default async function CrewsPage({
   const params = await searchParams
   const error = Array.isArray(params.error) ? params.error[0] : params.error
   const rotated = (Array.isArray(params.rotated) ? params.rotated[0] : params.rotated) === '1'
+  // Prefill from the schedule board's "+" (crew, day, and the week to go back to).
+  const pick = (key: string) => (Array.isArray(params[key]) ? params[key]?.[0] : params[key]) as string | undefined
+  const prefillCrew = pick('crew') ?? ''
+  const prefillDay = isIsoDate(pick('on')) ? pick('on') : ''
+  const back = isIsoDate(pick('back')) ? pick('back') : ''
 
   const origin = await getOrigin()
   const supabase = await createClient()
@@ -92,13 +98,20 @@ export default async function CrewsPage({
         </div>
       ) : null}
 
-      <h2 className="adm-mb">Put a crew on a job</h2>
+      <p className="adm-mb">
+        <a className="adm-btn adm-btn-sm" href={back ? `/admin/schedule?week=${back}` : '/admin/schedule'}>
+          See the week on the schedule board
+        </a>
+      </p>
+
+      <h2 className="adm-mb" id="add">Put a crew on a job</h2>
       <form action={createCrewEvent} className="adm-card">
+        {back ? <input type="hidden" name="back" value={back} /> : null}
         <label className="adm-field">
           <span className="adm-field-label">
             Crew <span className="adm-req">*</span>
           </span>
-          <select name="crew_id" required defaultValue="">
+          <select name="crew_id" required defaultValue={crewList.some((c) => c.id === prefillCrew) ? prefillCrew : ''}>
             <option value="" disabled>
               Pick a crew
             </option>
@@ -138,7 +151,7 @@ export default async function CrewsPage({
             <span className="adm-field-label">
               Start date <span className="adm-req">*</span>
             </span>
-            <input type="date" name="starts_on" required />
+            <input type="date" name="starts_on" required defaultValue={prefillDay} />
           </label>
           <label className="adm-field">
             <span className="adm-field-label">End date (optional)</span>
