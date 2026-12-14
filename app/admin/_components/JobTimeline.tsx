@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { TimelineRow } from '@/lib/admin/timeline'
-import { addDays, shortDate, weekdayOf } from '@/lib/admin/week'
+import { shortDate, weekdayOf } from '@/lib/admin/week'
 import TimelineScroll from './TimelineScroll'
 
 const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -15,17 +15,12 @@ export default function JobTimeline({
   days,
   rows,
   today,
-  windowStart,
-  homeWindow,
 }: {
   days: string[]
   rows: TimelineRow[]
   today: string
-  windowStart: string
-  homeWindow: string
 }) {
   const cols = { ['--tl-days' as string]: days.length } as React.CSSProperties
-  const step = 14
 
   return (
     <section className="adm-tl-wrap" id="timeline">
@@ -33,22 +28,9 @@ export default function JobTimeline({
         <div>
           <h2>Jobs and crews</h2>
           <p className="adm-small adm-muted">
-            {shortDate(windowStart)} – {shortDate(days[days.length - 1])}. Grey bar is the job, start to
+            Next 30 days, {shortDate(days[0])} – {shortDate(days[days.length - 1])}. Rolls forward every day. Grey bar is the job, start to
             finish. Blocks under it are the crews booked there.
           </p>
-        </div>
-        <div className="adm-sched-nav">
-          <Link className="adm-btn adm-btn-sm" href={`/admin?tl=${addDays(windowStart, -step)}#timeline`} scroll={false}>
-            ‹ Earlier
-          </Link>
-          {windowStart !== homeWindow ? (
-            <Link className="adm-btn adm-btn-sm" href="/admin#timeline" scroll={false}>
-              Now
-            </Link>
-          ) : null}
-          <Link className="adm-btn adm-btn-sm" href={`/admin?tl=${addDays(windowStart, step)}#timeline`} scroll={false}>
-            Later ›
-          </Link>
         </div>
       </div>
 
@@ -117,7 +99,7 @@ export default function JobTimeline({
                     </span>
                   ) : null}
                   {row.lanes.length === 0 ? (
-                    <span className="adm-badge adm-badge-warn">No crew booked in these weeks</span>
+                    <span className="adm-badge adm-badge-warn">No crew booked in the next 30 days</span>
                   ) : row.openWeekdays > 0 ? (
                     <span className="adm-badge adm-badge-warn">
                       {row.openWeekdays} {row.openWeekdays === 1 ? 'weekday' : 'weekdays'} with no crew
