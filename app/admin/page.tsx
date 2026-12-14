@@ -9,6 +9,9 @@ import { createClient } from '@/lib/supabase/server'
 import DocsCard from './_components/DocsCard'
 import Icon, { type IconName } from './_components/Icons'
 import JobHealthPanel from './_components/JobHealthPanel'
+import JobTimeline from './_components/JobTimeline'
+import { buildTimeline, type TimelineEvent, type TimelineJob } from '@/lib/admin/timeline'
+import { addDays, isIsoDate, mondayOf } from '@/lib/admin/week'
 
 type Search = Record<string, string | string[] | undefined>
 
@@ -106,6 +109,14 @@ export default async function AdminHome({
     }
   })
 
+  // Jobs and crews timeline (office): four weeks, starting the Monday before
+  // this one so last week's work is still in view. ?tl= moves the window.
+  const homeWindow = addDays(mondayOf(today), -7)
+  const tlParam = Array.isArray(params.tl) ? params.tl[0] : params.tl
+  const windowStart = isIsoDate(tlParam) ? mondayOf(tlParam) : homeWindow
+  const timelineDays = Array.from({ length: 28 }, (_, i) => addDays(windowStart, i))
+  const timeline = office ? await loadTimeline(supabase, timelineDays) : []
+
   const docs = (docsResult.data ?? []) as DocumentRow[]
   const docsTotal = docsResult.count ?? docs.length
   const docUrls = await signDocumentUrls(supabase, docs)
@@ -146,6 +157,16 @@ export default async function AdminHome({
         )}
       </div>
 
+      {office ? (
+        <JobTimeline
+          days={timelineDays}
+          rows={timeline}
+          today={today}
+          windowStart={windowStart}
+          homeWindow={homeWindow}
+        />
+      ) : null}
+
       <div className="adm-home-cols">
         <JobHealthPanel jobs={health} />
         <DocsCard docs={docs} total={docsTotal} signed={docUrls} />
@@ -160,6 +181,51 @@ export default async function AdminHome({
       </div>
     </>
   )
+}
+
+/**
+ * Active and upcoming jobs that touch the window (or have no dates yet), with
+ * every crew booking on them inside it.
+ */
+async function loadTimeline(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  days: string[]
+) {
+  const first = days[0]
+  const last = days[days.length - 1]
+  const { data: jobRows } = await supabase
+    .from('jobs')
+    .select('id, name, start_date, end_date')
+    .in('status', ['active', 'upcoming'])
+    .order('start_date', { ascending: true, nullsFirst: false })
+    .limit(100)
+  const jobs = ((jobRows ?? []) as TimelineJob[]).filter(
+    (job) => !job.start_date || !job.end_date || (job.start_date <= last && job.end_date >= first)
+  )
+  if (jobs.length === 0) return []
+
+  const { data: eventRows } = await supabase
+    .from('crew_events')
+    .select('job_id, crew_id, starts_on, ends_on, crews(name)')
+    .in('job_id', jobs.map((job) => job.id))
+    .lte('starts_on', last)
+    .or(`ends_on.gte.${first},starts_on.gte.${first}`)
+    .limit(3000)
+  const events: TimelineEvent[] = ((eventRows ?? []) as unknown as {
+    job_id: string | null
+    crew_id: string
+    starts_on: string
+    ends_on: string | null
+    crews: { name: string } | null
+  }[]).map((row) => ({
+    job_id: row.job_id,
+    crew_id: row.crew_id,
+    crew_name: row.crews?.name ?? 'Crew',
+    starts_on: row.starts_on,
+    ends_on: row.ends_on,
+  }))
+
+  return buildTimeline(days, jobs, events)
 }
 
 /** "Monday, December 14" from a Georgia YYYY-MM-DD. */
