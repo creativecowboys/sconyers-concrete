@@ -6,7 +6,14 @@ import { createClient } from '@/lib/supabase/server'
 import { isIsoDate } from '@/lib/admin/week'
 import CopyField from '../_components/CopyField'
 import SubmitButton from '../_components/SubmitButton'
-import { createCrew, createCrewEvent, deleteCrewEvent, rotateFeedToken } from './actions'
+import {
+  createCrew,
+  createCrewEvent,
+  deleteCrew,
+  deleteCrewEvent,
+  rotateFeedToken,
+  updateCrew,
+} from './actions'
 
 type Search = Record<string, string | string[] | undefined>
 
@@ -26,6 +33,7 @@ const ERRORS: Record<string, string> = {
   'crew-name': 'Give the crew a name.',
   event: 'A schedule entry needs a crew, a title and a start date.',
   save: 'That did not save. Try again.',
+  confirm: 'Tick the box to confirm before deleting a crew.',
 }
 
 /** "08:00:00" → "8:00 AM". */
@@ -47,6 +55,8 @@ export default async function CrewsPage({
   const params = await searchParams
   const error = Array.isArray(params.error) ? params.error[0] : params.error
   const rotated = (Array.isArray(params.rotated) ? params.rotated[0] : params.rotated) === '1'
+  const saved = (Array.isArray(params.saved) ? params.saved[0] : params.saved) === '1'
+  const deleted = (Array.isArray(params.deleted) ? params.deleted[0] : params.deleted) === '1'
   // Prefill from the schedule board's "+" (crew, day, and the week to go back to).
   const pick = (key: string) => (Array.isArray(params[key]) ? params[key]?.[0] : params[key]) as string | undefined
   const prefillCrew = pick('crew') ?? ''
@@ -90,6 +100,10 @@ export default async function CrewsPage({
 
       {error ? (
         <div className="adm-note adm-note-bad adm-mb">{ERRORS[error] ?? ERRORS.save}</div>
+      ) : null}
+      {saved ? <div className="adm-note adm-note-ok adm-mb">Crew name saved.</div> : null}
+      {deleted ? (
+        <div className="adm-note adm-mb">Crew deleted, along with its schedule entries.</div>
       ) : null}
       {rotated ? (
         <div className="adm-note adm-note-warn adm-mb">
@@ -200,6 +214,40 @@ export default async function CrewsPage({
             return (
               <div key={crew.id} className="adm-card">
                 <h2 className="adm-mb">{crew.name}</h2>
+
+                <div className="adm-crew-manage adm-mb">
+                  <details>
+                    <summary>Edit crew</summary>
+                    <form action={updateCrew} className="adm-mt">
+                      <input type="hidden" name="id" value={crew.id} />
+                      <label className="adm-field">
+                        <span className="adm-field-label">Crew name</span>
+                        <input type="text" name="name" required defaultValue={crew.name} />
+                      </label>
+                      <SubmitButton className="adm-btn adm-btn-primary" pendingLabel="Saving…">
+                        Save name
+                      </SubmitButton>
+                    </form>
+                  </details>
+                  <details>
+                    <summary>Delete crew</summary>
+                    <form action={deleteCrew} className="adm-mt">
+                      <input type="hidden" name="id" value={crew.id} />
+                      <p className="adm-small adm-muted adm-mb">
+                        This removes {crew.name}, its calendar link and its{' '}
+                        {crewEvents.length === 0 ? 'schedule entries' : `${crewEvents.length} upcoming schedule ${crewEvents.length === 1 ? 'entry' : 'entries'}`}.
+                        Jobs that had this crew are kept, with no crew set. It can&apos;t be undone.
+                      </p>
+                      <label className="adm-check adm-mb">
+                        <input type="checkbox" name="confirm" value="yes" required />
+                        <span>Yes, delete {crew.name}</span>
+                      </label>
+                      <SubmitButton className="adm-btn adm-btn-danger" pendingLabel="Deleting…">
+                        Delete crew
+                      </SubmitButton>
+                    </form>
+                  </details>
+                </div>
 
                 <CopyField value={feedUrl} label="Calendar subscription link" />
 

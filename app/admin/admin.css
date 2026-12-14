@@ -1393,3 +1393,9 @@ a.adm-row:hover {
   background: repeating-linear-gradient(135deg, var(--adm-bad) 0 6px, #d94a4a 6px 12px);
 }
 .adm-tl-flags { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.35rem 0.6rem 0.2rem; position: sticky; left: 0; width: max-content; max-width: min(100%, 92vw); }
+
+/* ── CREWS: edit / delete ─────────────────────────────────────────────────── */
+.adm-crew-manage { display: grid; gap: 0.6rem; }
+@media (min-width: 720px) { .adm-crew-manage { grid-template-columns: 1fr 1fr; align-items: start; } }
+.adm .adm-btn-danger { background: var(--adm-bad); border-color: var(--adm-bad); color: #fff; }
+.adm .adm-btn-danger:hover { background: #8f1414; border-color: #8f1414; }
