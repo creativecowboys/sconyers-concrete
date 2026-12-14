@@ -1393,3 +1393,38 @@ a.adm-row:hover {
   border-radius: 8px;
 }
 .adm-cal-li-items .adm-cal-bar-note { font-size: 0.78rem; }
+
+/* ── SIDE RAIL: Settings at the foot (Dave, Dec 14) ───────────────────────────
+   Rarely used sections (Google listing queue) live behind a Settings button
+   just above the signed-in user, not in the main list. */
+.adm-side-settings { display: grid; gap: 0.2rem; margin-top: auto; }
+.adm-side-settings-list { flex: none; padding-bottom: 0.2rem; border-bottom: 1px solid var(--adm-rail-2); margin-bottom: 0.2rem; }
+.adm .adm-side-settings-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #c9c9c1;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.97rem;
+  cursor: pointer;
+  text-align: left;
+}
+.adm .adm-side-settings-btn:hover,
+.adm .adm-side-settings-btn[aria-expanded='true'] { background: var(--adm-rail-2); color: #fff; }
+.adm-side-settings-caret {
+  margin-left: auto;
+  width: 7px; height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-135deg);
+  transition: transform 0.15s ease;
+}
+.adm-side-settings-btn[aria-expanded='true'] .adm-side-settings-caret { transform: rotate(45deg); }
+.adm-sheet-heading { margin: 0.6rem 0 0.2rem; padding: 0 0.9rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--adm-muted); }
