@@ -9,8 +9,8 @@ import { createClient } from '@/lib/supabase/server'
 import DocsCard from './_components/DocsCard'
 import Icon, { type IconName } from './_components/Icons'
 import JobHealthPanel from './_components/JobHealthPanel'
-import JobTimeline from './_components/JobTimeline'
-import { buildTimeline, type TimelineEvent, type TimelineJob } from '@/lib/admin/timeline'
+import HomeCalendar from './_components/HomeCalendar'
+import { buildItems, gridDays, type CalEvent, type CalItem, type CalJob } from '@/lib/admin/calendar'
 import { addDays } from '@/lib/admin/week'
 
 type Search = Record<string, string | string[] | undefined>
@@ -109,10 +109,11 @@ export default async function AdminHome({
     }
   })
 
-  // Jobs and crews timeline (office): always the next 30 days from today
-  // (Georgia), so it rolls forward on its own every day. Dave, Dec 14.
-  const timelineDays = Array.from({ length: 30 }, (_, i) => addDays(today, i))
-  const timeline = office ? await loadTimeline(supabase, timelineDays) : []
+  // Home calendar (office): always the next 30 days from today (Georgia), so
+  // it rolls forward on its own. Laid out in whole Sunday–Saturday weeks.
+  const windowDays = Array.from({ length: 30 }, (_, i) => addDays(today, i))
+  const calendarDays = gridDays(windowDays[0], windowDays[29])
+  const calendarItems = office ? await loadCalendar(supabase, calendarDays) : []
 
   const docs = (docsResult.data ?? []) as DocumentRow[]
   const docsTotal = docsResult.count ?? docs.length
@@ -155,11 +156,7 @@ export default async function AdminHome({
       </div>
 
       {office ? (
-        <JobTimeline
-          days={timelineDays}
-          rows={timeline}
-          today={today}
-        />
+        <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} />
       ) : null}
 
       <div className="adm-home-cols">
@@ -179,48 +176,48 @@ export default async function AdminHome({
 }
 
 /**
- * Active and upcoming jobs that touch the window (or have no dates yet), with
- * every crew booking on them inside it.
+ * Active and upcoming jobs (for their duration bars) and every crew booking
+ * in the grid's weeks, with crew and job names.
  */
-async function loadTimeline(
+async function loadCalendar(
   supabase: Awaited<ReturnType<typeof createClient>>,
   days: string[]
-) {
+): Promise<CalItem[]> {
   const first = days[0]
   const last = days[days.length - 1]
-  const { data: jobRows } = await supabase
-    .from('jobs')
-    .select('id, name, start_date, end_date')
-    .in('status', ['active', 'upcoming'])
-    .order('start_date', { ascending: true, nullsFirst: false })
-    .limit(100)
-  const jobs = ((jobRows ?? []) as TimelineJob[]).filter(
-    (job) => !job.start_date || !job.end_date || (job.start_date <= last && job.end_date >= first)
-  )
-  if (jobs.length === 0) return []
-
-  const { data: eventRows } = await supabase
-    .from('crew_events')
-    .select('job_id, crew_id, starts_on, ends_on, crews(name)')
-    .in('job_id', jobs.map((job) => job.id))
-    .lte('starts_on', last)
-    .or(`ends_on.gte.${first},starts_on.gte.${first}`)
-    .limit(3000)
-  const events: TimelineEvent[] = ((eventRows ?? []) as unknown as {
-    job_id: string | null
+  const [{ data: jobRows }, { data: eventRows }] = await Promise.all([
+    supabase
+      .from('jobs')
+      .select('id, name, start_date, end_date')
+      .in('status', ['active', 'upcoming'])
+      .limit(200),
+    supabase
+      .from('crew_events')
+      .select('id, crew_id, job_id, title, starts_on, ends_on, crews(name), jobs(name)')
+      .lte('starts_on', last)
+      .or(`ends_on.gte.${first},starts_on.gte.${first}`)
+      .limit(3000),
+  ])
+  const events: CalEvent[] = ((eventRows ?? []) as unknown as {
+    id: string
     crew_id: string
+    job_id: string | null
+    title: string
     starts_on: string
     ends_on: string | null
     crews: { name: string } | null
+    jobs: { name: string } | null
   }[]).map((row) => ({
-    job_id: row.job_id,
+    id: row.id,
     crew_id: row.crew_id,
     crew_name: row.crews?.name ?? 'Crew',
+    job_id: row.job_id,
+    job_name: row.jobs?.name ?? null,
+    title: row.title,
     starts_on: row.starts_on,
     ends_on: row.ends_on,
   }))
-
-  return buildTimeline(days, jobs, events)
+  return buildItems(days, (jobRows ?? []) as CalJob[], events)
 }
 
 /** "Monday, December 14" from a Georgia YYYY-MM-DD. */

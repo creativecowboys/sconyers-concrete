@@ -1294,145 +1294,102 @@ a.adm-row:hover {
 }
 .adm-file-remove:hover { background: var(--adm-bad-bg); color: var(--adm-bad); }
 
-/* ── HOME: JOBS AND CREWS TIMELINE ───────────────────────────────────────────
-   One line per job (grey duration bar) and one per crew booked on it (blocks).
-   Every line is its own grid with the same columns, so bars and blocks line up
-   with the day cells under them. Four weeks is too wide for a phone, so this
-   one card scrolls sideways there with the names pinned on the left.
-   ------------------------------------------------------------------------- */
-.adm-tl-wrap { margin-bottom: 2rem; scroll-margin-top: 1rem; }
-.adm-tl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0.75rem; margin-bottom: 0.75rem; }
-.adm-tl-head h2 { margin-bottom: 0.2rem; }
-.adm-tl {
-  --tl-label: 118px;
-  background: var(--adm-surface);
-  border: 1px solid var(--adm-line);
-  border-radius: var(--adm-radius-lg);
-  box-shadow: var(--adm-shadow);
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-@media (min-width: 720px) { .adm-tl { --tl-label: 190px; } }
-.adm-tl-line {
-  display: grid;
-  grid-template-columns: var(--tl-label) repeat(var(--tl-days), minmax(26px, 1fr));
-  min-width: calc(var(--tl-label) + var(--tl-days) * 26px);
-  align-items: stretch;
-}
-.adm-tl-line > * { grid-row: 1; }
-.adm-tl-label {
-  grid-column: 1;
-  position: sticky;
-  left: 0;
-  z-index: 2;
-  background: var(--adm-surface);
-  border-right: 1px solid var(--adm-line);
-  padding: 0.45rem 0.6rem;
-  min-width: 0;
-}
-.adm-tl-dates { border-bottom: 1px solid var(--adm-line); background: var(--adm-surface-2); }
-.adm-tl-dates .adm-tl-label { background: var(--adm-surface-2); }
-.adm-tl-date {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 1.15rem 0 0.35rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--adm-muted);
-}
-.adm-tl-month {
-  position: absolute;
-  top: 0.3rem;
-  left: 3px;
-  white-space: nowrap;
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: var(--adm-ink);
-}
-.adm-tl-date.adm-tl-today { color: #fff; }
-.adm-tl-date.adm-tl-today span:last-child {
-  background: var(--adm-accent);
-  border-radius: 999px;
-  width: 1.3rem; height: 1.3rem;
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.adm-tl-cell { border-left: 1px solid transparent; }
-.adm-tl-weekend { background: var(--adm-surface-2); }
-.adm-tl-monday { border-left: 1px solid var(--adm-line); }
-.adm-tl-cell.adm-tl-today { background: #fff3f3; box-shadow: inset 1px 0 0 #f3b6b8, inset -1px 0 0 #f3b6b8; }
-.adm-tl-job { border-bottom: 1px solid var(--adm-line); padding-bottom: 0.35rem; min-width: calc(var(--tl-label) + var(--tl-days) * 26px); }
-.adm-tl-job:last-child { border-bottom: 0; }
-.adm a.adm-tl-jobname { color: inherit; font-weight: 400; display: block; }
-.adm a.adm-tl-jobname:hover { text-decoration: none; background: var(--adm-surface-2); }
-.adm-tl-jobname strong { display: block; font-size: 0.92rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.adm-tl-jobname small { display: block; color: var(--adm-muted); font-size: 0.74rem; }
-.adm-tl-bar {
-  align-self: center;
-  height: 14px;
-  margin: 0 1px;
-  border-radius: 7px;
-  background: #b9b9b0;
-  z-index: 1;
-}
-.adm-tl-cut-left { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
-.adm-tl-cut-right { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0; }
-.adm-tl-crew { font-size: 0.8rem; font-weight: 600; color: var(--adm-muted); padding-left: 1.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.adm-tl-lane .adm-tl-label { padding-top: 0.25rem; padding-bottom: 0.25rem; }
-.adm-tl-block {
-  align-self: center;
-  z-index: 1;
-  margin: 3px 1px;
-  min-height: 18px;
-  border-radius: 6px;
-  background: #2f6fc2;
-  color: #fff;
-}
-.adm-tl-block-out {
-  background: repeating-linear-gradient(135deg, var(--adm-bad) 0 6px, #d94a4a 6px 12px);
-}
-.adm-tl-flags { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.35rem 0.6rem 0.2rem; position: sticky; left: 0; width: max-content; max-width: min(100%, 92vw); }
-
 /* ── CREWS: edit / delete ─────────────────────────────────────────────────── */
 .adm-crew-manage { display: grid; gap: 0.6rem; }
 @media (min-width: 720px) { .adm-crew-manage { grid-template-columns: 1fr 1fr; align-items: start; } }
 .adm .adm-btn-danger { background: var(--adm-bad); border-color: var(--adm-bad); color: #fff; }
 .adm .adm-btn-danger:hover { background: #8f1414; border-color: #8f1414; }
 
-/* Phone (Dave, Dec 14: "I don't see 30 days"): sideways scrolling hid most of
-   the month. Under 720px all 30 days squeeze into the card instead, and each
-   name sits on its own line above its bar. */
-@media (max-width: 719px) {
-  .adm-tl { overflow-x: visible; }
-  .adm-tl-line,
-  .adm-tl-job {
-    min-width: 0;
-  }
-  .adm-tl-line {
-    grid-template-columns: 0 repeat(var(--tl-days), minmax(0, 1fr));
-    padding: 0 0.35rem;
-  }
-  .adm-tl-line > * { grid-row: 2; }
-  .adm-tl-line > .adm-tl-label {
-    grid-row: 1;
-    grid-column: 1 / -1;
-    position: static;
-    border-right: 0;
-    padding: 0.5rem 0.25rem 0.2rem;
-    background: transparent;
-  }
-  .adm-tl-dates .adm-tl-label { display: none; }
-  .adm-tl-dates > * { grid-row: 1; }
-  .adm-tl-date { padding-top: 1.1rem; font-size: 0.6rem; }
-  .adm-tl-date span:last-child { visibility: hidden; }
-  .adm-tl-date.adm-tl-today span:last-child { visibility: visible; width: 0.9rem; height: 0.9rem; font-size: 0.55rem; }
-  .adm-tl-month { font-size: 0.6rem; left: 1px; }
-  .adm-tl-month-mid { display: none; }
-  .adm-tl-crew { padding-left: 0.6rem; font-size: 0.75rem; }
-  .adm-tl-lane .adm-tl-label { padding: 0.15rem 0.6rem 0; }
-  .adm-tl-bar { height: 10px; }
-  .adm-tl-block { min-height: 14px; margin: 2px 0; border-radius: 4px; }
-  .adm-tl-flags { padding: 0.35rem 0.6rem 0.2rem; max-width: 100%; width: auto; }
-  .adm-tl-flags .adm-badge { white-space: normal; }
+/* ── HOME: 30-DAY CALENDAR ───────────────────────────────────────────────────
+   Dave, Dec 14: "almost like Google Calendar". Laptop: month grid, Sunday
+   first, bars stacked in lanes per week. Phone: schedule list of the days that
+   have something on them. Grey bars = job duration, coloured = crew bookings,
+   red stripes = a crew booked outside its job's dates.
+   ------------------------------------------------------------------------- */
+.adm-cal-wrap { margin-bottom: 2rem; }
+.adm-cal-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0.75rem 1.5rem; margin-bottom: 0.85rem; }
+.adm-cal-head h2 { margin-bottom: 0.15rem; }
+.adm-cal-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.8rem; color: var(--adm-muted); }
+.adm-cal-legend li { display: flex; align-items: center; gap: 0.4rem; }
+.adm-cal-key { width: 22px; height: 10px; border-radius: 3px; display: inline-block; }
+.adm-cal-key-job { background: #e3e5e8; border-left: 3px solid #5f6368; }
+.adm-cal-key-crew { background: #039be5; }
+.adm-cal-key-out { background: repeating-linear-gradient(135deg, var(--adm-bad) 0 4px, #e06666 4px 8px); }
+
+.adm-cal { display: none; background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--adm-radius-lg); box-shadow: var(--adm-shadow); overflow: hidden; }
+.adm-cal-list { display: block; }
+@media (min-width: 720px) {
+  .adm-cal { display: block; }
+  .adm-cal-list { display: none; }
 }
+.adm-cal-dow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--adm-line); }
+.adm-cal-dow > div { padding: 0.45rem 0; text-align: center; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--adm-muted); }
+.adm-cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+  min-height: 118px;
+  border-bottom: 1px solid var(--adm-line);
+}
+.adm-cal-week:last-child { border-bottom: 0; }
+.adm-cal-day { grid-row: 1 / -1; border-left: 1px solid var(--adm-line); padding: 0.3rem 0.4rem; text-align: center; }
+.adm-cal-day:first-child { border-left: 0; }
+.adm-cal-day-off { background: var(--adm-surface-2); }
+.adm-cal-day-off .adm-cal-num { color: var(--adm-faint); }
+.adm-cal-num { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6rem; height: 1.6rem; padding: 0 0.3rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; color: var(--adm-ink); }
+.adm-cal-day-today .adm-cal-num { background: var(--adm-accent); color: #fff; }
+
+.adm-cal-bar,
+.adm a.adm-cal-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0 4px;
+  padding: 0 0.5rem;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 22px;
+  color: #fff;
+  z-index: 1;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.adm a.adm-cal-bar:hover { text-decoration: none; filter: brightness(0.93); }
+.adm .adm-cal-bar-job,
+.adm a.adm-cal-bar-job { background: #e3e5e8; color: #3c4043; box-shadow: inset 3px 0 0 #5f6368; }
+.adm .adm-cal-bar-out,
+.adm a.adm-cal-bar-out { background: repeating-linear-gradient(135deg, var(--adm-bad) 0 6px, #d94a4a 6px 12px); color: #fff; }
+.adm-cal-cont-l { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.adm-cal-cont-r { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.adm .adm-cal-bar-job.adm-cal-cont-l { box-shadow: none; }
+.adm-cal-bar-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.adm-cal-bar-note { font-weight: 500; opacity: 0.85; flex: none; }
+
+/* phone list */
+.adm-cal-list > .adm-cal-li { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); gap: 0.75rem; padding: 0.7rem 0; border-bottom: 1px solid var(--adm-line); }
+.adm-cal-li-date { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.adm-cal-li-num { font-size: 1.35rem; font-weight: 700; width: 2.3rem; height: 2.3rem; display: flex; align-items: center; justify-content: center; border-radius: 999px; }
+.adm-cal-li-dow { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--adm-muted); letter-spacing: 0.04em; }
+.adm-cal-li-today .adm-cal-li-num { background: var(--adm-accent); color: #fff; }
+.adm-cal-li-today .adm-cal-li-dow { color: var(--adm-accent); }
+.adm-cal-li-mon { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: var(--adm-faint); margin-top: 0.1rem; }
+.adm-cal-li-items { display: grid; gap: 0.35rem; align-content: start; }
+.adm-cal-li-items .adm-cal-bar,
+.adm .adm-cal-li-items a.adm-cal-bar {
+  margin: 0;
+  height: auto;
+  min-height: 40px;
+  padding: 0.45rem 0.7rem;
+  line-height: 1.3;
+  font-size: 0.9rem;
+  white-space: normal;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.1rem;
+  border-radius: 8px;
+}
+.adm-cal-li-items .adm-cal-bar-note { font-size: 0.78rem; }
