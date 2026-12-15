@@ -16,7 +16,9 @@ function short(iso: string) {
 /**
  * Home page calendar (Dave, Dec 14): the next 30 days, laid out like Google
  * Calendar's month view on a laptop and like its schedule list on a phone.
- * Grey bars are job durations; coloured bars are crews booked on a job.
+ * Grey bars are job durations; each job's crews sit on the rows right under
+ * its bar (Dave, Dec 15: "see the duration of the job, and then the team
+ * next to the job").
  */
 export default function HomeCalendar({
   days,
@@ -53,7 +55,7 @@ export default function HomeCalendar({
         </div>
         <ul className="adm-cal-legend">
           <li><span className="adm-cal-key adm-cal-key-job" /> Job, start to finish</li>
-          <li><span className="adm-cal-key adm-cal-key-crew" /> Crew on a job</li>
+          <li><span className="adm-cal-key adm-cal-key-crew" /> Crews on that job, right under it</li>
           <li><span className="adm-cal-key adm-cal-key-out" /> Crew outside the job dates</li>
         </ul>
       </div>
@@ -94,6 +96,14 @@ export default function HomeCalendar({
                 </div>
               )
             })}
+            {week.boxes.map((box) => (
+              <div
+                key={`box-${box.group}`}
+                className="adm-cal-box"
+                aria-hidden="true"
+                style={{ gridColumn: `${box.col + 1} / ${box.colEnd + 2}`, gridRow: `${box.lane + 2} / span ${box.height}` }}
+              />
+            ))}
             {week.segments.map((seg) => (
               <Bar
                 key={`${seg.key}-${week.days[0]}`}
@@ -115,7 +125,7 @@ export default function HomeCalendar({
         {list.length === 0 ? (
           <div className="adm-empty">Nothing scheduled in the next 30 days.</div>
         ) : (
-          list.map(({ day, entries }) => {
+          list.map(({ day, groups }) => {
             const [, m, d] = day.split('-').map(Number)
             return (
               <div key={day} className={day === today ? 'adm-cal-li adm-cal-li-today' : 'adm-cal-li'}>
@@ -125,8 +135,19 @@ export default function HomeCalendar({
                   {d === 1 || day === list[0].day ? <span className="adm-cal-li-mon">{MONTHS[m - 1]}</span> : null}
                 </div>
                 <div className="adm-cal-li-items">
-                  {entries.map(({ item, note }) => (
-                    <Bar key={item.key} item={item} color={colorOf.get(item.colorKey)} note={note} />
+                  {groups.map((g) => (
+                    <div key={g.group} className="adm-cal-grp">
+                      {g.job ? <Bar item={g.job} note={g.note} /> : null}
+                      {g.crews.length > 0 ? (
+                        <div className={g.job ? 'adm-cal-grp-crews' : 'adm-cal-grp-crews adm-cal-grp-crews-solo'}>
+                          {g.crews.map(({ item, note }) => (
+                            <Bar key={item.key} item={item} color={colorOf.get(item.colorKey)} note={note} />
+                          ))}
+                        </div>
+                      ) : g.job && !g.job.undated ? (
+                        <div className="adm-cal-grp-none">No crew booked</div>
+                      ) : null}
+                    </div>
                   ))}
                 </div>
               </div>
@@ -160,16 +181,26 @@ function Bar({
     'adm-cal-bar',
     item.kind === 'job' ? 'adm-cal-bar-job' : 'adm-cal-bar-crew',
     item.outside ? 'adm-cal-bar-out' : '',
+    item.undated ? 'adm-cal-bar-undated' : '',
     className,
   ].join(' ')
   const barStyle = { ...style, ...(item.kind === 'crew' && !item.outside ? { background: color } : {}) }
   const body = (
     <>
       <span className="adm-cal-bar-label">{item.label}</span>
+      {item.kind === 'job' && !note ? (
+        <span className="adm-cal-bar-note">
+          {item.undated ? 'no dates set' : item.start && item.end ? `${short(item.start)} – ${short(item.end)}` : null}
+        </span>
+      ) : null}
       {note ? <span className="adm-cal-bar-note">{note}</span> : null}
     </>
   )
-  const title = item.outside ? `${item.label} (outside the job dates)` : item.label
+  const title = item.outside
+    ? `${item.label} (outside the job dates)`
+    : item.undated
+      ? `${item.label}: no start or finish set yet`
+      : item.label
   return item.jobId ? (
     <Link href={`/admin/jobs/${item.jobId}`} className={classes} style={barStyle} title={title}>
       {body}

@@ -29,7 +29,7 @@ test('job bar and crew runs, split at the job dates', () => {
 
 test('single-day entries merge; a non-job entry gets its own bar', () => {
   const items = buildItems(days, [], [ev('1', 'a', '2026-12-15', null), ev('2', 'a', '2026-12-16', null), ev('3', 'a', '2026-12-16', null, null)])
-  assert.equal(items.length, 2)
+  assert.equal(items.filter((i) => i.kind === 'crew').length, 2)
   assert.ok(items.some((i) => i.label === 'A · Pump service'))
 })
 
@@ -42,12 +42,43 @@ test('layoutWeeks: a bar across a week break is cut, overlapping bars stack', ()
   assert.equal(weeks[1].segments[0].continuesLeft, true)
 })
 
-test('agenda: crews every booked day, jobs on start and finish only', () => {
+test('layoutWeeks: each job keeps its crews on the rows right under it', () => {
+  const jobs = [
+    { id: 'p', name: 'Providence', start_date: '2026-12-14', end_date: '2026-12-18' },
+    { id: 'q', name: 'Quarry', start_date: '2026-12-15', end_date: '2026-12-17' },
+  ]
+  const items = buildItems(days, jobs, [ev('1', 'a', '2026-12-15', '2026-12-16'), { ...ev('2', 'b', '2026-12-16', null), job_id: 'q', job_name: 'Quarry' }])
+  const w0 = weeks0(items)
+  const lane = (k: string) => w0.find((s) => s.key.startsWith(k))!.lane
+  assert.equal(lane('job-p'), 0)
+  assert.equal(lane('a|p'), 1)
+  assert.equal(lane('job-q'), 2)
+  assert.equal(lane('b|q'), 3)
+  assert.equal(layoutWeeks(days, items)[0].boxes.length, 2)
+  assert.equal(w0.find((s) => s.key.startsWith('a|p'))!.label, 'A')
+})
+
+test('a job with crews but no dates gets a dashed header over its crews', () => {
+  const items = buildItems(days, [{ ...job, start_date: null, end_date: null }], [ev('1', 'a', '2026-12-16', '2026-12-17')])
+  const head = items.find((i) => i.kind === 'job')!
+  assert.equal(head.undated, true)
+  assert.deepEqual([days[head.from], days[head.to]], ['2026-12-16', '2026-12-17'])
+  assert.equal(items[1].kind, 'crew')
+})
+
+test('agenda: every day of a job, with its crews under it', () => {
   const items = buildItems(days, [job], [ev('1', 'a', '2026-12-16', null)])
   const list = agenda(days, items, ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-18'])
-  assert.deepEqual(list.map((d) => [d.day, d.entries.map((e) => e.note)]), [
-    ['2026-12-15', ['Job starts']],
-    ['2026-12-16', [null]],
-    ['2026-12-18', ['Job finishes']],
-  ])
+  assert.deepEqual(
+    list.map((d) => [d.day, d.groups.map((g) => [g.note, g.crews.length])]),
+    [
+      ['2026-12-15', [['Starts', 0]]],
+      ['2026-12-16', [['Day 2 of 4', 1]]],
+      ['2026-12-18', [['Finishes', 0]]],
+    ]
+  )
 })
+
+function weeks0(items: ReturnType<typeof buildItems>) {
+  return layoutWeeks(days, items)[0].segments
+}

@@ -26,6 +26,14 @@ export type CalEvent = {
 export type CalItem = {
   key: string
   kind: 'job' | 'crew'
+  /** job id (or crew+title for entries not tied to a job): bars in one group
+   *  stay together, the job's bar on top and its crews right under it */
+  group: string
+  /** job bar for a job with no start/finish set: spans its crews' days only */
+  undated?: boolean
+  /** job bars: the job's own start and finish, which may be off the grid */
+  start?: string
+  end?: string
   /** crew id for crew bars, job id for job bars: what the colour follows */
   colorKey: string
   label: string
@@ -50,7 +58,10 @@ export type WeekSegment = CalItem & {
   continuesRight: boolean
 }
 
-export type CalWeek = { days: string[]; segments: WeekSegment[]; lanes: number }
+/** The box drawn behind a job bar and its crews so they read as one thing. */
+export type GroupBox = { group: string; col: number; colEnd: number; lane: number; height: number }
+
+export type CalWeek = { days: string[]; segments: WeekSegment[]; boxes: GroupBox[]; lanes: number }
 
 function toUtc(iso: string) {
   const [y, m, d] = iso.split('-').map(Number)
@@ -86,7 +97,7 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[]): 
     if (job.start_date > last || job.end_date < first) continue
     const from = index.get(job.start_date < first ? first : job.start_date)!
     const to = index.get(job.end_date > last ? last : job.end_date)!
-    items.push({ key: `job-${job.id}`, kind: 'job', colorKey: job.id, label: job.name, jobId: job.id, from, to, outside: false, clipStart: job.start_date < first, clipEnd: job.end_date > last })
+    items.push({ key: `job-${job.id}`, kind: 'job', group: job.id, colorKey: job.id, label: job.name, jobId: job.id, from, to, outside: false, clipStart: job.start_date < first, clipEnd: job.end_date > last, start: job.start_date, end: job.end_date })
   }
 
   // crew + (job or title) → booked day indexes
@@ -106,7 +117,9 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[]): 
     const job = ev.job_id ? jobById.get(ev.job_id) : undefined
     const dated = Boolean(job?.start_date && job?.end_date)
     const isOutside = (i: number) => dated && (days[i] < job!.start_date! || days[i] > job!.end_date!)
-    const label = `${ev.crew_name} · ${ev.job_name ?? ev.title}`
+    const group = ev.job_id ?? `t:${ev.crew_id}|${ev.title}`
+    // Under its own job bar the crew name is enough.
+    const label = ev.job_id ? ev.crew_name : `${ev.crew_name} · ${ev.title}`
     const sorted = [...booked].sort((a, b) => a - b)
     let run: CalItem | null = null
     for (const i of sorted) {
@@ -114,22 +127,47 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[]): 
       if (run && run.to === i - 1 && run.outside === out) {
         run.to = i
       } else {
-        run = { key: `${key}|${i}`, kind: 'crew', colorKey: ev.crew_id, label, jobId: ev.job_id, from: i, to: i, outside: out }
+        run = { key: `${key}|${i}`, kind: 'crew', group, colorKey: ev.crew_id, label, jobId: ev.job_id, from: i, to: i, outside: out }
         items.push(run)
       }
     }
   }
 
+  // A job with crews booked but no start/finish still gets a header bar, over
+  // the days its crews cover, so the crews sit under a job name.
+  const shown = new Set(items.filter((i) => i.kind === 'job').map((i) => i.group))
+  const spans = new Map<string, { name: string; from: number; to: number }>()
+  for (const item of items) {
+    if (item.kind !== 'crew' || !item.jobId || shown.has(item.group)) continue
+    const ev = [...groups.values()].find((g) => g.ev.job_id === item.jobId)!.ev
+    const span = spans.get(item.group) ?? { name: ev.job_name ?? 'Job', from: item.from, to: item.to }
+    span.from = Math.min(span.from, item.from)
+    span.to = Math.max(span.to, item.to)
+    spans.set(item.group, span)
+  }
+  for (const [id, span] of spans) {
+    items.push({ key: `job-${id}`, kind: 'job', group: id, colorKey: id, label: span.name, jobId: id, from: span.from, to: span.to, outside: false, undated: true })
+  }
+
+  // Groups in order of their first day; inside a group the job bar first.
+  const groupStart = new Map<string, number>()
+  for (const item of items) groupStart.set(item.group, Math.min(groupStart.get(item.group) ?? Infinity, item.from))
   return items.sort(
     (a, b) =>
+      groupStart.get(a.group)! - groupStart.get(b.group)! ||
+      a.group.localeCompare(b.group) ||
       (a.kind === b.kind ? 0 : a.kind === 'job' ? -1 : 1) ||
       a.from - b.from ||
-      b.to - b.from - (a.to - a.from) ||
       a.label.localeCompare(b.label)
   )
 }
 
-/** Cut items into week rows and stack them into lanes, like a month view. */
+/**
+ * Cut items into week rows and stack them into lanes, like a month view, but
+ * keep each job's group together: the job bar on its own lane with its crews
+ * on the lanes right under it. Groups that don't share days can sit side by
+ * side on the same lanes.
+ */
 export function layoutWeeks(days: string[], items: CalItem[]): CalWeek[] {
   const weeks: CalWeek[] = []
   for (let w = 0; w < days.length; w += 7) {
@@ -137,45 +175,117 @@ export function layoutWeeks(days: string[], items: CalItem[]): CalWeek[] {
     const hi = w + 6
     const occupied: boolean[][] = []
     const segments: WeekSegment[] = []
+    const boxes: GroupBox[] = []
+
+    const groups: CalItem[][] = []
     for (const item of items) {
       if (item.to < lo || item.from > hi) continue
-      const col = Math.max(item.from, lo) - lo
-      const colEnd = Math.min(item.to, hi) - lo
-      let lane = 0
-      while (occupied[lane]?.slice(col, colEnd + 1).some(Boolean)) lane += 1
-      occupied[lane] ??= Array(7).fill(false)
-      for (let c = col; c <= colEnd; c++) occupied[lane][c] = true
-      segments.push({ ...item, col, colEnd, lane, continuesLeft: item.from < lo, continuesRight: item.to > hi })
+      const last = groups[groups.length - 1]
+      if (last && last[0].group === item.group) last.push(item)
+      else groups.push([item])
     }
-    weeks.push({ days: days.slice(lo, hi + 1), segments, lanes: occupied.length })
+
+    for (const group of groups) {
+      // lay the group out on its own little grid first
+      const local: boolean[][] = []
+      const placed: { item: CalItem; col: number; colEnd: number; lane: number }[] = []
+      for (const item of group) {
+        const col = Math.max(item.from, lo) - lo
+        const colEnd = Math.min(item.to, hi) - lo
+        // the job bar owns lane 0; crews start on lane 1
+        let lane = item.kind === 'job' || group[0].kind !== 'job' ? 0 : 1
+        while (local[lane]?.slice(col, colEnd + 1).some(Boolean)) lane += 1
+        local[lane] ??= Array(7).fill(false)
+        for (let c = col; c <= colEnd; c++) local[lane][c] = true
+        placed.push({ item, col, colEnd, lane })
+      }
+      const height = local.length
+      const gLo = Math.min(...placed.map((p) => p.col))
+      const gHi = Math.max(...placed.map((p) => p.colEnd))
+      // then drop the whole block at the first rows where it fits
+      let base = 0
+      const free = (b: number) => {
+        for (let r = b; r < b + height; r++) if (occupied[r]?.slice(gLo, gHi + 1).some(Boolean)) return false
+        return true
+      }
+      while (!free(base)) base += 1
+      for (let r = base; r < base + height; r++) {
+        occupied[r] ??= Array(7).fill(false)
+        for (let c = gLo; c <= gHi; c++) occupied[r][c] = true
+      }
+      if (group[0].kind === 'job' && group.length > 1) {
+        boxes.push({ group: group[0].group, col: gLo, colEnd: gHi, lane: base, height })
+      }
+      for (const { item, col, colEnd, lane } of placed) {
+        segments.push({ ...item, col, colEnd, lane: base + lane, continuesLeft: item.from < lo, continuesRight: item.to > hi })
+      }
+    }
+    weeks.push({ days: days.slice(lo, hi + 1), segments, boxes, lanes: occupied.length })
   }
   return weeks
 }
 
-/** For the phone list: what is on each day, in `listDays` order, empty days left out. */
+export type AgendaGroup = {
+  group: string
+  /** the job's bar, when the job is on this day */
+  job: CalItem | null
+  /** "Starts", "Day 3 of 10", "Finishes", "No dates set" */
+  note: string | null
+  crews: { item: CalItem; note: string | null }[]
+}
+
+/**
+ * For the phone list: each day, every job that is on that day with the crews
+ * booked on it right under it, in `listDays` order, empty days left out.
+ */
 export function agenda(days: string[], items: CalItem[], listDays: string[]) {
   const index = new Map(days.map((d, i) => [d, i]))
   return listDays
     .map((day) => {
       const i = index.get(day)
-      if (i === undefined) return { day, entries: [] as { item: CalItem; note: string | null }[] }
-      const entries = items
-        .filter((item) => item.from <= i && item.to >= i)
-        .filter((item) => item.kind === 'crew' || (item.from === i && !item.clipStart) || (item.to === i && !item.clipEnd))
-        .map((item) => ({
-          item,
-          note:
-            item.kind === 'job'
-              ? item.from === i && item.to === i && !item.clipStart && !item.clipEnd
-                ? 'Job starts and finishes'
-                : item.from === i && !item.clipStart
-                  ? 'Job starts'
-                  : 'Job finishes'
-              : item.outside
-                ? 'Outside the job dates'
-                : null,
-        }))
-      return { day, entries }
+      const groups: AgendaGroup[] = []
+      if (i === undefined) return { day, groups }
+      for (const item of items) {
+        if (item.from > i || item.to < i) continue
+        // an undated job only shows as a header over its crews
+        if (item.kind === 'job' && item.undated) continue
+        let g = groups.find((x) => x.group === item.group)
+        if (!g) {
+          g = { group: item.group, job: null, note: null, crews: [] }
+          groups.push(g)
+        }
+        if (item.kind === 'job') {
+          g.job = item
+          g.note = jobNote(day, item)
+        } else {
+          g.crews.push({ item, note: item.outside ? 'Outside the job dates' : null })
+        }
+      }
+      for (const g of groups) {
+        if (g.job || !g.crews[0].item.jobId) continue
+        const header = items.find((x) => x.kind === 'job' && x.group === g.group)
+        if (header) {
+          g.job = header
+          g.note = header.undated ? 'No dates set' : null
+        }
+      }
+      return { day, groups }
     })
-    .filter((d) => d.entries.length > 0)
+    .filter((d) => d.groups.length > 0)
+}
+
+function daysBetween(a: string, b: string) {
+  return Math.round((Date.UTC(...ymd(b)) - Date.UTC(...ymd(a))) / 86_400_000)
+}
+function ymd(iso: string): [number, number, number] {
+  const [y, m, d] = iso.split('-').map(Number)
+  return [y, m - 1, d]
+}
+
+function jobNote(day: string, job: CalItem) {
+  if (!job.start || !job.end) return null
+  if (job.start === job.end) return 'Starts and finishes'
+  if (day === job.start) return 'Starts'
+  if (day === job.end) return 'Finishes'
+  return `Day ${daysBetween(job.start, day) + 1} of ${daysBetween(job.start, job.end) + 1}`
 }
