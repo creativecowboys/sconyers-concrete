@@ -1459,3 +1459,163 @@ a.adm-row:hover {
 }
 .adm-side-settings-btn[aria-expanded='true'] .adm-side-settings-caret { transform: rotate(45deg); }
 .adm-sheet-heading { margin: 0.6rem 0 0.2rem; padding: 0 0.9rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--adm-muted); }
+
+/* ── DEC 15 REFRESH: more separation, bigger job cards, click-a-day ───────────
+   Dave, Dec 15: "make the jobs like big cards that look nice … the whole UI
+   more dynamic looking, easy to read and see separation". Sections sit on
+   their own white panels with a red tick on the title; jobs are cards with a
+   status colour down the left; the home calendar opens a scheduler on click.
+   ------------------------------------------------------------------------- */
+.adm { --adm-bg: #ecebe6; --adm-st-active: #17703c; --adm-st-upcoming: #1a6fc4; --adm-st-bidding: #b7791f; --adm-st-on_hold: #b01b1b; --adm-st-complete: #8f8f87; }
+.adm h1 { font-size: 2.3rem; }
+@media (min-width: 720px) { .adm h1 { font-size: 2.7rem; } }
+
+/* Section titles: condensed face, uppercase, red tick in front. */
+.adm h2.adm-section-title,
+.adm .adm-docs-head h2 {
+  display: flex; align-items: center; gap: 0.6rem;
+  font-family: var(--adm-display); font-size: 1.55rem; font-weight: 700;
+  letter-spacing: 0.03em; text-transform: uppercase; line-height: 1;
+}
+.adm h2.adm-section-title::before,
+.adm .adm-docs-head h2::before { content: ''; width: 5px; height: 1.05em; border-radius: 3px; background: var(--adm-accent); }
+
+/* Each home section is its own panel, so the page reads in blocks. */
+.adm-cal-wrap,
+.adm-health,
+.adm-docs {
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(20, 20, 15, 0.04), 0 10px 30px -18px rgba(20, 20, 15, 0.25);
+  padding: 1.1rem 1rem 1.25rem;
+}
+@media (min-width: 720px) {
+  .adm-cal-wrap, .adm-health, .adm-docs { padding: 1.5rem 1.6rem 1.6rem; }
+}
+.adm-cal-wrap { margin-bottom: 2rem; }
+.adm-health-head, .adm-docs-head { margin-bottom: 1.1rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--adm-line); }
+
+/* Gentle entrance so the page feels alive, never for people who opt out. */
+@media (prefers-reduced-motion: no-preference) {
+  .adm-cal-wrap, .adm-health, .adm-docs, .adm-jobcard, .adm .adm-tile { animation: adm-rise 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .adm-jobcard:nth-child(2) { animation-delay: 0.04s; }
+  .adm-jobcard:nth-child(3) { animation-delay: 0.08s; }
+  .adm-jobcard:nth-child(4) { animation-delay: 0.12s; }
+  .adm-jobcard:nth-child(n + 5) { animation-delay: 0.16s; }
+}
+@keyframes adm-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ── JOB CARDS ──────────────────────────────────────────────────────────── */
+.adm-jobcards { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+@media (min-width: 720px) { .adm-jobcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .adm-jobcards:not(.adm-jobcards-tight) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.adm .adm-jobcard {
+  --st: var(--adm-line-strong);
+  position: relative;
+  display: flex; flex-direction: column; gap: 0.55rem;
+  min-height: 210px;
+  padding: 1.15rem 1.2rem 1.1rem 1.45rem;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(20, 20, 15, 0.05), 0 8px 24px -16px rgba(20, 20, 15, 0.28);
+  color: var(--adm-ink);
+  font-weight: 400;
+  overflow: hidden;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.adm .adm-jobcard::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--st); }
+.adm .adm-jobcard:hover { text-decoration: none; transform: translateY(-3px); border-color: var(--adm-line-strong); box-shadow: 0 2px 4px rgba(20, 20, 15, 0.06), 0 18px 36px -18px rgba(20, 20, 15, 0.38); }
+.adm .adm-jobcard:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(208, 22, 28, 0.25); }
+/* (0,2,0), same as `.adm .adm-jobcard` above, and later — so these win. */
+.adm .adm-jobcard-active, .adm .adm-jobcard-tone-ok, .adm .adm-jobcard-tone-none { --st: var(--adm-st-active); }
+.adm .adm-jobcard-upcoming { --st: var(--adm-st-upcoming); }
+.adm .adm-jobcard-bidding, .adm .adm-jobcard-tone-warn { --st: var(--adm-st-bidding); }
+.adm .adm-jobcard-on_hold, .adm .adm-jobcard-tone-bad { --st: var(--adm-st-on_hold); }
+.adm .adm-jobcard-complete { --st: var(--adm-st-complete); }
+
+.adm-jobcard-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.adm-jobcard-status {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.25rem 0.7rem; border-radius: 999px;
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase;
+  color: #fff; background: var(--st);
+}
+.adm-jobcard-name {
+  margin: 0.15rem 0 0;
+  font-family: var(--adm-display);
+  font-size: 1.6rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em !important;
+  line-height: 1.05 !important;
+  overflow-wrap: anywhere;
+}
+.adm-jobcard-client { margin: 0; color: var(--adm-muted); font-size: 0.95rem; }
+.adm-jobcard-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 0.35rem 0 0; padding: 0.75rem 0 0; border-top: 1px dashed var(--adm-line); }
+.adm-jobcard-facts dt { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--adm-faint); }
+.adm-jobcard-facts dd { margin: 0.15rem 0 0; font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
+.adm-jobcard-crewline { display: flex; flex-wrap: wrap; gap: 0.35rem; font-size: 0.9rem; }
+.adm-jobcard-crew { display: inline-flex; align-items: center; padding: 0.2rem 0.6rem; border-radius: 8px; background: #e8f1fb; color: #134f8c; font-size: 0.85rem; font-weight: 700; }
+.adm-jobcard-time { margin-top: auto; padding-top: 0.5rem; display: grid; gap: 0.4rem; }
+.adm-jobcard-track { height: 8px; border-radius: 999px; background: #ecebe6; overflow: hidden; }
+.adm-jobcard-track span { display: block; height: 100%; border-radius: inherit; background: var(--st); }
+.adm-jobcard-track-late span { background: var(--adm-bad); }
+.adm-jobcard-when { font-size: 0.86rem; color: var(--adm-muted); font-variant-numeric: tabular-nums; }
+.adm-jobcard-when-late { color: var(--adm-bad); font-weight: 650; }
+.adm-jobcard-health .adm-health-bar { margin-top: auto; padding-top: 0.4rem; }
+.adm-jobcard-health .adm-progress { height: 10px; }
+
+/* ── CALENDAR: clickable days ───────────────────────────────────────────── */
+.adm-cal { border-radius: 14px; box-shadow: none; }
+.adm-cal-dow { background: var(--adm-surface-2); }
+.adm-cal-dow > div:first-child, .adm-cal-dow > div:last-child { color: var(--adm-faint); }
+.adm-cal-day { position: relative; cursor: pointer; transition: background 0.12s ease; }
+.adm-cal-day:nth-child(7n + 1), .adm-cal-day:nth-child(7n) { background: #fafaf8; }
+.adm-cal-day:hover { background: #fff4f4; }
+.adm-cal-day:focus-visible { outline: 2px solid var(--adm-accent); outline-offset: -2px; }
+.adm-cal-day-today { background: #fff6f6; }
+.adm-cal-plus {
+  position: absolute; top: 0.3rem; right: 0.35rem;
+  width: 1.45rem; height: 1.45rem; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1rem; font-weight: 700; line-height: 1;
+  color: #fff; background: var(--adm-accent);
+  opacity: 0; transform: scale(0.7); transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.adm-cal-day:hover .adm-cal-plus, .adm-cal-day:focus-visible .adm-cal-plus { opacity: 1; transform: none; }
+.adm-cal-add { order: 3; }
+@media (min-width: 720px) { .adm-cal-legend { margin-left: auto; } }
+.adm .adm-cal-li-add {
+  margin-top: 0.35rem; width: 2rem; height: 2rem; border-radius: 999px;
+  border: 1px dashed var(--adm-line-strong); background: transparent;
+  font-size: 1.1rem; font-weight: 700; color: var(--adm-muted); cursor: pointer;
+}
+.adm .adm-cal-li-add:hover { border-color: var(--adm-accent); color: var(--adm-accent); }
+
+/* ── SCHEDULER DIALOG ───────────────────────────────────────────────────── */
+.adm-dialog.adm-sched-dialog { width: min(520px, calc(100vw - 1.5rem)); padding: 1.25rem 1.4rem 1.2rem; overflow-y: auto; }
+.adm-sched-dialog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
+.adm-sched-dialog-head h3 { font-family: var(--adm-display); font-size: 1.8rem !important; line-height: 1; margin: 0; }
+.adm-sched-dialog-head .adm-eyebrow { margin-bottom: 0.25rem; }
+.adm-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 1.1rem; border-radius: 12px; background: #efeee9; }
+.adm .adm-seg button {
+  min-height: 44px; border: 0; border-radius: 9px; background: transparent;
+  font: inherit; font-weight: 700; font-size: 0.95rem; color: var(--adm-muted); cursor: pointer;
+}
+.adm .adm-seg button.is-on { background: #fff; color: var(--adm-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.adm-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.adm .adm-chip {
+  min-height: 40px; padding: 0 0.9rem; border-radius: 999px;
+  border: 1px solid var(--adm-line-strong); background: #fff;
+  font: inherit; font-size: 0.9rem; font-weight: 650; color: var(--adm-ink); cursor: pointer;
+}
+.adm .adm-chip:hover { border-color: var(--adm-ink); }
+.adm .adm-chip.is-on { background: var(--adm-ink); border-color: var(--adm-ink); color: #fff; }
+.adm-sched-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.adm-sched-dates .adm-field { margin-bottom: 0.8rem; }
+.adm-sched-sum { margin: 0 0 1.1rem; padding: 0.7rem 0.9rem; border-radius: 10px; background: var(--adm-ok-bg); color: #11492a; font-weight: 650; font-size: 0.92rem; }
+.adm-sched-sum-bad { background: var(--adm-bad-bg); color: #7a1010; }
+.adm-sched-dialog .adm-check { margin-bottom: 0.9rem; }
+.adm .adm-jobcard-name { font-family: var(--adm-display); }

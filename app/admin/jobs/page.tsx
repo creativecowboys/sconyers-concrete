@@ -1,18 +1,12 @@
 import Link from 'next/link'
 import { JobJump } from './JobJump'
 import { requireProfile } from '@/lib/admin/auth'
-import { formatDate } from '@/lib/admin/format'
-import { JOB_COLUMNS, JOB_STATUS_LABELS, JOB_TYPE_LABELS, type Job } from '@/lib/admin/types'
+import { todayInGeorgia } from '@/lib/admin/format'
+import { JOB_COLUMNS, type Job } from '@/lib/admin/types'
+import JobCard from '../_components/JobCard'
 import { createClient } from '@/lib/supabase/server'
 
 type Search = Record<string, string | string[] | undefined>
-
-function badgeClass(status: Job['status']) {
-  if (status === 'active') return 'adm-badge adm-badge-ok'
-  if (status === 'on_hold') return 'adm-badge adm-badge-bad'
-  if (status === 'complete') return 'adm-badge'
-  return 'adm-badge adm-badge-warn'
-}
 
 export default async function JobsPage({
   searchParams,
@@ -38,6 +32,7 @@ export default async function JobsPage({
     supabase.from('crews').select('id, name'),
   ])
   const jobs = (data ?? []) as Job[]
+  const today = todayInGeorgia()
   const crewName = new Map((crewRows ?? []).map((crew) => [crew.id, crew.name as string]))
 
   return (
@@ -85,32 +80,14 @@ export default async function JobsPage({
           )}
         </div>
       ) : (
-        <div className="adm-stack">
+        <div className="adm-jobcards">
           {jobs.map((job) => (
-            <Link key={job.id} href={`/admin/jobs/${job.id}`} className="adm-row">
-              <div className="adm-row-title">
-                <span>{job.name}</span>
-                <span className={badgeClass(job.status)}>
-                  {JOB_STATUS_LABELS[job.status]}
-                </span>
-              </div>
-              <div className="adm-row-meta">
-                {[job.client_name, [job.city, job.county && `${job.county} County`]
-                  .filter(Boolean)
-                  .join(', ')]
-                  .filter(Boolean)
-                  .join(' · ') || 'No contractor or location on file'}
-              </div>
-              <div className="adm-row-meta">
-                {[
-                  JOB_TYPE_LABELS[job.job_type],
-                  job.start_date && `Starts ${formatDate(job.start_date)}`,
-                  job.crew_id && (crewName.get(job.crew_id) ?? 'Crew assigned'),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </div>
-            </Link>
+            <JobCard
+              key={job.id}
+              job={job}
+              today={today}
+              crewName={job.crew_id ? (crewName.get(job.crew_id) ?? 'Crew assigned') : null}
+            />
           ))}
         </div>
       )}

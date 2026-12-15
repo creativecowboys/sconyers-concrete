@@ -10,6 +10,7 @@ import DocsCard from './_components/DocsCard'
 import Icon, { type IconName } from './_components/Icons'
 import JobHealthPanel from './_components/JobHealthPanel'
 import HomeCalendar from './_components/HomeCalendar'
+import CalendarScheduler, { type SchedCrew, type SchedJob } from './_components/CalendarScheduler'
 import { buildItems, gridDays, type CalEvent, type CalItem, type CalJob } from '@/lib/admin/calendar'
 import { addDays } from '@/lib/admin/week'
 
@@ -113,7 +114,10 @@ export default async function AdminHome({
   // it rolls forward on its own. Laid out in whole Sunday–Saturday weeks.
   const windowDays = Array.from({ length: 30 }, (_, i) => addDays(today, i))
   const calendarDays = gridDays(windowDays[0], windowDays[29])
-  const calendarItems = office ? await loadCalendar(supabase, calendarDays) : []
+  const [calendarItems, picker] = office
+    ? await Promise.all([loadCalendar(supabase, calendarDays), loadPicker(supabase)])
+    : [[], { crews: [], jobs: [] }]
+  const schedNote = office ? scheduleNote(params) : null
 
   const docs = (docsResult.data ?? []) as DocumentRow[]
   const docsTotal = docsResult.count ?? docs.length
@@ -155,8 +159,16 @@ export default async function AdminHome({
         )}
       </div>
 
+      {schedNote ? (
+        <div className={`adm-note adm-note-${schedNote.tone} adm-mb`} role="status">
+          {schedNote.text}
+        </div>
+      ) : null}
+
       {office ? (
-        <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} />
+        <CalendarScheduler crews={picker.crews} jobs={picker.jobs} today={today}>
+          <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} />
+        </CalendarScheduler>
       ) : null}
 
       <div className="adm-home-cols">
@@ -218,6 +230,47 @@ async function loadCalendar(
     ends_on: row.ends_on,
   }))
   return buildItems(days, (jobRows ?? []) as CalJob[], events)
+}
+
+/** Crews and open jobs for the click-a-day scheduler's pickers. */
+async function loadPicker(
+  supabase: Awaited<ReturnType<typeof createClient>>
+): Promise<{ crews: SchedCrew[]; jobs: SchedJob[] }> {
+  const [{ data: crews }, { data: jobs }] = await Promise.all([
+    supabase.from('crews').select('id, name').eq('active', true).order('name'),
+    supabase
+      .from('jobs')
+      .select('id, name, status, start_date, end_date, crew_id')
+      .in('status', ['active', 'upcoming', 'bidding', 'on_hold'])
+      .order('name')
+      .limit(300),
+  ])
+  return { crews: (crews ?? []) as SchedCrew[], jobs: (jobs ?? []) as SchedJob[] }
+}
+
+const SCHED_ERRORS: Record<string, string> = {
+  dates: 'Those dates did not work — the finish has to be on or after the start.',
+  crew: 'Pick a crew.',
+  job: 'Pick a job. If it just got deleted, reload the page.',
+  title: 'Say what the crew is booked for, or pick a job.',
+  name: 'Give the new job a name.',
+  weekend: 'That span is only a weekend. Tick Saturdays and Sundays, or pick a weekday.',
+  'too-long': 'That is more than a year of days. Pick a shorter span.',
+  save: 'Could not save that. Try again; if it keeps failing, tell Creative Cowboys.',
+}
+
+/** The result line after the scheduler saves, from the redirect's query. */
+function scheduleNote(params: Search): { tone: 'ok' | 'bad'; text: string } | null {
+  const one = (key: string) => {
+    const v = params[key]
+    return Array.isArray(v) ? v[0] : v
+  }
+  const error = one('sched_error')
+  if (error) return { tone: 'bad', text: SCHED_ERRORS[error] ?? SCHED_ERRORS.save }
+  const booked = Number(one('booked'))
+  if (booked > 0) return { tone: 'ok', text: `Crew booked for ${booked} day${booked === 1 ? '' : 's'}. It is on their calendar feed too.` }
+  if (one('job_saved')) return { tone: 'ok', text: 'Job dates saved.' }
+  return null
 }
 
 /** "Monday, December 14" from a Georgia YYYY-MM-DD. */
