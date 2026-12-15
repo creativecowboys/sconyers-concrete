@@ -16,6 +16,7 @@ function short(iso: string) {
 /**
  * Home page calendar (Dave, Dec 14): the next 30 days, laid out like Google
  * Calendar's month view on a laptop and like its schedule list on a phone.
+ * Click a day to schedule on it (CalendarScheduler wraps this).
  * Grey bars are job durations; each job's crews sit on the rows right under
  * its bar (Dave, Dec 15: "see the duration of the job, and then the team
  * next to the job").
@@ -48,11 +49,14 @@ export default function HomeCalendar({
     <section className="adm-cal-wrap" id="calendar">
       <div className="adm-cal-head">
         <div>
-          <h2>Next 30 days</h2>
+          <h2 className="adm-section-title">Next 30 days</h2>
           <p className="adm-small adm-muted">
             {short(windowDays[0])} – {short(windowDays[windowDays.length - 1])} · rolls forward every day
           </p>
         </div>
+        <button type="button" className="adm-btn adm-btn-primary adm-btn-sm adm-cal-add" data-schedule-day={today}>
+          + Schedule
+        </button>
         <ul className="adm-cal-legend">
           <li><span className="adm-cal-key adm-cal-key-job" /> Job, start to finish</li>
           <li><span className="adm-cal-key adm-cal-key-crew" /> Crews on that job, right under it</li>
@@ -91,8 +95,13 @@ export default function HomeCalendar({
                     day === today ? 'adm-cal-day-today' : '',
                   ].join(' ')}
                   style={{ gridColumn: c + 1 }}
+                  data-schedule-day={day}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Schedule on ${MONTHS[m - 1]} ${d}`}
                 >
                   <span className="adm-cal-num">{d === 1 ? `${MONTHS[m - 1]} 1` : d}</span>
+                  <span className="adm-cal-plus" aria-hidden="true">+</span>
                 </div>
               )
             })}
@@ -133,6 +142,9 @@ export default function HomeCalendar({
                   <span className="adm-cal-li-num">{d}</span>
                   <span className="adm-cal-li-dow">{WEEKDAYS[weekdayIso(day)]}</span>
                   {d === 1 || day === list[0].day ? <span className="adm-cal-li-mon">{MONTHS[m - 1]}</span> : null}
+                  <button type="button" className="adm-cal-li-add" data-schedule-day={day} aria-label={`Schedule on ${MONTHS[m - 1]} ${d}`}>
+                    +
+                  </button>
                 </div>
                 <div className="adm-cal-li-items">
                   {groups.map((g) => (
@@ -157,8 +169,8 @@ export default function HomeCalendar({
       </div>
 
       <p className="adm-small adm-muted adm-mt">
-        Book or move crews on the <Link href="/admin/schedule">Schedule</Link>. Change a job&apos;s start and
-        finish on the job itself.
+        Click any day to book a crew or set a job&apos;s dates. Move or remove a booking on the{' '}
+        <Link href="/admin/schedule">Schedule</Link>.
       </p>
     </section>
   )

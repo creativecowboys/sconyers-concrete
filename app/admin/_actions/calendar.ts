@@ -1,0 +1,173 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { requireOffice } from '@/lib/admin/auth'
+import { MAX_SCHEDULED_DAYS, type ScheduleKey } from '@/lib/admin/crew-schedule'
+import { todayInGeorgia } from '@/lib/admin/format'
+import { syncCrewSchedule } from '@/lib/admin/job-schedule-sync'
+import { spanDates } from '@/lib/admin/span'
+import type { JobStatus } from '@/lib/admin/types'
+import { isIsoDate } from '@/lib/admin/week'
+import { createClient } from '@/lib/supabase/server'
+
+/**
+ * The home calendar's click-a-day scheduler (Dave, Dec 15: "he can click on
+ * the date, like, let's say the 28th... he can assign a job or a team there
+ * and pick the span of how long"). Two things it can do from one dialog:
+ *
+ *   mode=crew  book a crew from the clicked day for N days — one crew_events
+ *              row per working day, the same unit the job screen writes and
+ *              the home widget counts as a day on site.
+ *   mode=job   set an existing job's start and finish (optionally its crew),
+ *              or start a new job on those dates. Same schedule sync as
+ *              saving the job form.
+ *
+ * Office only, like every schedule write. Errors and results come back to the
+ * home page in the query string so the action stays stateless.
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function text(formData: FormData, key: string) {
+  const value = formData.get(key)
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function back(query: Record<string, string>): never {
+  redirect(`/admin?${new URLSearchParams(query)}#calendar`)
+}
+
+function refresh() {
+  revalidatePath('/admin')
+  revalidatePath('/admin/jobs')
+  revalidatePath('/admin/crews')
+  revalidatePath('/admin/schedule')
+}
+
+export async function scheduleFromCalendar(formData: FormData) {
+  const profile = await requireOffice()
+
+  const mode = text(formData, 'mode')
+  const start = text(formData, 'start')
+  const end = text(formData, 'end')
+  const weekends = text(formData, 'weekends') === 'on'
+
+  if (!isIsoDate(start) || !isIsoDate(end) || end < start) back({ sched_error: 'dates' })
+
+  const supabase = await createClient()
+
+  if (mode === 'crew') {
+    const crewId = text(formData, 'crew_id')
+    const jobId = text(formData, 'job_id')
+    if (!UUID.test(crewId)) back({ sched_error: 'crew' })
+
+    let title = text(formData, 'title').slice(0, 200)
+    let location: string | null = null
+    if (jobId) {
+      if (!UUID.test(jobId)) back({ sched_error: 'job' })
+      const { data: job } = await supabase
+        .from('jobs')
+        .select('name, address, city')
+        .eq('id', jobId)
+        .maybeSingle<{ name: string; address: string | null; city: string | null }>()
+      if (!job) back({ sched_error: 'job' })
+      title = job.name
+      location = [job.address, job.city].filter(Boolean).join(', ') || null
+    }
+    if (!title) back({ sched_error: 'title' })
+
+    const dates = spanDates(start, end, weekends)
+    if (dates.length === 0) back({ sched_error: 'weekend' })
+    if (dates.length > MAX_SCHEDULED_DAYS) back({ sched_error: 'too-long' })
+
+    const { error } = await supabase.from('crew_events').insert(
+      dates.map((date) => ({
+        crew_id: crewId,
+        job_id: jobId || null,
+        title,
+        location,
+        starts_on: date,
+        ends_on: null,
+        created_by: profile.id,
+      }))
+    )
+    if (error) {
+      console.error('[admin/calendar] crew booking failed:', error.message)
+      back({ sched_error: 'save' })
+    }
+    refresh()
+    back({ booked: String(dates.length), from: start })
+  }
+
+  if (mode === 'job') {
+    const jobId = text(formData, 'job_id')
+    const crewId = text(formData, 'crew_id')
+    if (crewId && !UUID.test(crewId)) back({ sched_error: 'crew' })
+
+    const today = todayInGeorgia()
+    // Scheduling a job that is still being bid moves it onto the board, or it
+    // would never show on the calendar (which shows active and upcoming jobs).
+    const liveStatus: JobStatus = start <= today ? 'active' : 'upcoming'
+
+    if (jobId === 'new') {
+      const name = text(formData, 'new_name').slice(0, 200)
+      if (!name) back({ sched_error: 'name' })
+      const values = {
+        name,
+        status: liveStatus,
+        start_date: start,
+        end_date: end,
+        crew_id: crewId || null,
+        job_type: 'day_rate' as const,
+        crew_share_pct: 80,
+        created_by: profile.id,
+      }
+      const { data, error } = await supabase.from('jobs').insert(values).select('id').single()
+      if (error || !data) {
+        console.error('[admin/calendar] new job failed:', error?.message)
+        back({ sched_error: 'save' })
+      }
+      await syncCrewSchedule(
+        supabase,
+        { id: data.id, name, address: null, city: null, crew_id: values.crew_id, start_date: start, end_date: end },
+        profile.id,
+        null
+      )
+      refresh()
+      back({ job_saved: data.id, from: start })
+    }
+
+    if (!UUID.test(jobId)) back({ sched_error: 'job' })
+    const { data: previous } = await supabase
+      .from('jobs')
+      .select('name, address, city, status, crew_id, start_date, end_date')
+      .eq('id', jobId)
+      .maybeSingle<ScheduleKey & { name: string; address: string | null; city: string | null; status: JobStatus }>()
+    if (!previous) back({ sched_error: 'job' })
+
+    const next = {
+      start_date: start,
+      end_date: end,
+      // No crew picked = keep the one the job already has.
+      crew_id: crewId || previous.crew_id,
+      status: previous.status === 'bidding' ? liveStatus : previous.status,
+    }
+    const { error } = await supabase.from('jobs').update(next).eq('id', jobId)
+    if (error) {
+      console.error('[admin/calendar] job dates failed:', error.message)
+      back({ sched_error: 'save' })
+    }
+    await syncCrewSchedule(
+      supabase,
+      { id: jobId, name: previous.name, address: previous.address, city: previous.city, ...next },
+      profile.id,
+      { crew_id: previous.crew_id, start_date: previous.start_date, end_date: previous.end_date }
+    )
+    refresh()
+    revalidatePath(`/admin/jobs/${jobId}`)
+    back({ job_saved: jobId, from: start })
+  }
+
+  back({ sched_error: 'save' })
+}

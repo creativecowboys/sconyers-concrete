@@ -29,14 +29,14 @@ export default function JobHealthPanel({ jobs }: { jobs: JobHealth[] }) {
   return (
     <section className="adm-health adm-mt" aria-labelledby="adm-health-title">
       <div className="adm-health-head">
-        <h2 id="adm-health-title">Active jobs</h2>
+        <h2 id="adm-health-title" className="adm-section-title">Active jobs</h2>
         <span className="adm-small adm-muted">Day rate: days on site vs. plan · 80/20: SOV % complete</span>
       </div>
 
       {jobs.length === 0 ? (
         <div className="adm-empty">No active jobs</div>
       ) : (
-        <div className="adm-stack">
+        <div className="adm-jobcards adm-jobcards-tight">
           {jobs.map((job) => {
             const status = healthStatus(job)
             const tone = status ? TONE[status] : null
@@ -46,30 +46,37 @@ export default function JobHealthPanel({ jobs }: { jobs: JobHealth[] }) {
               <Link
                 key={job.id}
                 href={`/admin/jobs/${job.id}`}
-                className="adm-row adm-health-row"
+                className={`adm-jobcard adm-jobcard-health adm-jobcard-tone-${tone ?? 'none'}`}
               >
-                <div className="adm-row-title">
-                  <span>{job.name}</span>
-                  <span className="adm-health-pills">
-                    <span className="adm-badge">{job.kind === 'eighty_twenty' ? '80/20' : 'Day rate'}</span>
-                    {status && tone ? (
-                      <span className={`adm-badge adm-badge-${tone}`}>
-                        {LABEL[status]}
-                        {reason ? ` · ${reason}` : ''}
-                      </span>
-                    ) : null}
-                  </span>
+                <div className="adm-jobcard-top">
+                  {status && tone ? (
+                    <span className={`adm-badge adm-badge-${tone}`}>
+                      {LABEL[status]}
+                      {reason ? ` · ${reason}` : ''}
+                    </span>
+                  ) : (
+                    <span className="adm-badge">Active</span>
+                  )}
+                  <span className="adm-badge">{job.kind === 'eighty_twenty' ? '80/20' : 'Day rate'}</span>
                 </div>
 
+                <h3 className="adm-jobcard-name">{job.name}</h3>
+
                 {/* Who is on it, and when they are expected to be done. */}
-                <div className="adm-row-meta">
-                  {job.crews && job.crews.length > 0
-                    ? job.crews.join(', ')
-                    : 'No crew scheduled'}
-                  {job.due
-                    ? ` · ${job.due.past ? 'Was due' : 'Due'} ${formatDate(job.due.date)}`
-                    : ''}
+                <div className="adm-jobcard-crewline">
+                  {job.crews && job.crews.length > 0 ? (
+                    job.crews.map((c) => (
+                      <span key={c} className="adm-jobcard-crew">{c}</span>
+                    ))
+                  ) : (
+                    <span className="adm-muted">No crew scheduled</span>
+                  )}
                 </div>
+                {job.due ? (
+                  <div className={job.due.past ? 'adm-jobcard-when adm-jobcard-when-late' : 'adm-jobcard-when'}>
+                    {job.due.past ? 'Was due' : 'Due'} {formatDate(job.due.date)}
+                  </div>
+                ) : null}
 
                 {job.kind === 'eighty_twenty' ? (
                   <SovLine job={job} />
