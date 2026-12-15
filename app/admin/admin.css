@@ -1389,6 +1389,11 @@ a.adm-row:hover {
 .adm .adm-cal-bar-job.adm-cal-cont-l { box-shadow: none; }
 .adm-cal-bar-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .adm-cal-bar-note { font-weight: 500; opacity: 0.85; flex: none; }
+.adm .adm-cal-bar-job .adm-cal-bar-note { font-weight: 500; color: #5f6368; opacity: 1; }
+/* a job and its crews read as one block (Dave, Dec 15) */
+.adm-cal-box { margin: -2px 1px; border-radius: 7px; background: rgba(95, 99, 104, 0.07); border: 1px solid rgba(95, 99, 104, 0.18); z-index: 0; pointer-events: none; }
+.adm .adm-cal-bar-undated,
+.adm a.adm-cal-bar-undated { background: #fff; color: #3c4043; box-shadow: none; border: 1px dashed #9aa0a6; }
 
 /* phone list */
 .adm-cal-list > .adm-cal-li { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); gap: 0.75rem; padding: 0.7rem 0; border-bottom: 1px solid var(--adm-line); }
@@ -1415,6 +1420,10 @@ a.adm-row:hover {
   border-radius: 8px;
 }
 .adm-cal-li-items .adm-cal-bar-note { font-size: 0.78rem; }
+.adm-cal-grp { display: grid; gap: 0.3rem; }
+.adm-cal-grp-crews { display: grid; gap: 0.3rem; margin-left: 0.9rem; padding-left: 0.6rem; border-left: 2px solid #c4c7cc; }
+.adm-cal-grp-crews-solo { margin-left: 0; padding-left: 0; border-left: 0; }
+.adm-cal-grp-none { margin-left: 0.9rem; padding-left: 0.6rem; border-left: 2px solid #c4c7cc; font-size: 0.8rem; color: var(--adm-muted); }
 
 /* ── SIDE RAIL: Settings at the foot (Dave, Dec 14) ───────────────────────────
    Rarely used sections (Google listing queue) live behind a Settings button
