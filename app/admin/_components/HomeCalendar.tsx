@@ -51,7 +51,7 @@ export default function HomeCalendar({
         <div>
           <h2 className="adm-section-title">Next 30 days</h2>
           <p className="adm-small adm-muted">
-            {short(windowDays[0])} – {short(windowDays[windowDays.length - 1])} · rolls forward every day
+            {short(windowDays[0])} – {short(windowDays[windowDays.length - 1])}
           </p>
         </div>
         <button type="button" className="adm-btn adm-btn-primary adm-btn-sm adm-cal-add" data-schedule-day={today}>
