@@ -2,7 +2,8 @@
  * The handful of line icons the admin shell uses. Inline SVG, no icon
  * package: 24px grid, 2px stroke, `currentColor`, so they follow the text
  * colour of whatever they sit in. Decorative only (aria-hidden) — every icon
- * sits next to a text label.
+ * sits next to a text label. `size` is in px at the base text size; it renders in
+ * rem so icons grow with the rest of the admin on a big screen.
  */
 
 export type IconName =
@@ -121,8 +122,8 @@ export default function Icon({ name, size = 22 }: { name: IconName; size?: numbe
   return (
     <svg
       className="adm-icon"
-      width={size}
-      height={size}
+      width={`${size / 16}rem`}
+      height={`${size / 16}rem`}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

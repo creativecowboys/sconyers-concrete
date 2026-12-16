@@ -134,7 +134,7 @@ export default function ScheduleBoard({
           <div className="adm-sched-board" role="table" aria-label={`Crew schedule, ${weekLabel(monday)}`}>
             <div
               className="adm-sched-grid"
-              style={{ gridTemplateColumns: `minmax(120px, 0.8fr) repeat(${days.length}, minmax(0, 1fr))` }}
+              style={{ gridTemplateColumns: `minmax(7.5rem, 0.8fr) repeat(${days.length}, minmax(0, 1fr))` }}
             >
               <div className="adm-sched-corner" role="columnheader">Crew</div>
               {days.map((day) => (

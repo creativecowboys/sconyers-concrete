@@ -72,7 +72,7 @@ export default function HomeCalendar({
           <div
             key={week.days[0]}
             className="adm-cal-week"
-            style={{ gridTemplateRows: `28px repeat(${week.lanes}, 24px) minmax(14px, 1fr)` }}
+            style={{ gridTemplateRows: `1.75rem repeat(${week.lanes}, 1.5rem) minmax(0.875rem, 1fr)` }}
           >
             {week.days.map((day, c) => {
               const [, m, d] = day.split('-').map(Number)

@@ -436,7 +436,7 @@ export default function UploadForm({
 
       {/* ── Everything optional, folded away and sticky. ── */}
       <details className="adm-card adm-mt">
-        <summary style={{ cursor: 'pointer', fontWeight: 650, minHeight: '32px' }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 650, minHeight: '2rem' }}>
           Add detail (optional — remembered for next time)
         </summary>
 
