@@ -16,15 +16,11 @@ const ev = (id: string, crew: string, s: string, e: string | null, jobId: string
   title: 'Pump service', starts_on: s, ends_on: e,
 })
 
-test('job bar and crew runs, split at the job dates', () => {
+test('job bar and a crew run past the job dates stays one bar', () => {
   const items = buildItems(days, [job], [ev('1', 'a', '2026-12-14', '2026-12-19')])
   assert.equal(items[0].kind, 'job')
-  const crew = items.filter((i) => i.kind === 'crew').map((i) => [days[i.from], days[i.to], i.outside])
-  assert.deepEqual(crew, [
-    ['2026-12-14', '2026-12-14', true],
-    ['2026-12-15', '2026-12-18', false],
-    ['2026-12-19', '2026-12-19', true],
-  ])
+  const crew = items.filter((i) => i.kind === 'crew').map((i) => [days[i.from], days[i.to]])
+  assert.deepEqual(crew, [['2026-12-14', '2026-12-19']])
 })
 
 test('single-day entries merge; a non-job entry gets its own bar', () => {

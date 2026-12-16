@@ -1325,8 +1325,7 @@ a.adm-row:hover {
 /* ── HOME: 30-DAY CALENDAR ───────────────────────────────────────────────────
    Dave, Dec 14: "almost like Google Calendar". Laptop: month grid, Sunday
    first, bars stacked in lanes per week. Phone: schedule list of the days that
-   have something on them. Grey bars = job duration, coloured = crew bookings,
-   red stripes = a crew booked outside its job's dates.
+   have something on them. Grey bars = job duration, coloured = crew bookings.
    ------------------------------------------------------------------------- */
 .adm-cal-wrap { margin-bottom: 2rem; }
 .adm-cal-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0.75rem 1.5rem; margin-bottom: 0.85rem; }
@@ -1381,8 +1380,6 @@ a.adm-row:hover {
 .adm a.adm-cal-bar:hover { text-decoration: none; filter: brightness(0.93); }
 .adm .adm-cal-bar-job,
 .adm a.adm-cal-bar-job { background: #e3e5e8; color: #3c4043; box-shadow: inset 3px 0 0 #5f6368; }
-.adm .adm-cal-bar-out,
-.adm a.adm-cal-bar-out { background: repeating-linear-gradient(135deg, var(--adm-bad) 0 6px, #d94a4a 6px 12px); color: #fff; }
 .adm-cal-cont-l { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .adm-cal-cont-r { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .adm .adm-cal-bar-job.adm-cal-cont-l { box-shadow: none; }

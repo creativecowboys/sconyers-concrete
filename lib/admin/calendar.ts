@@ -42,8 +42,6 @@ export type CalItem = {
   /** index into `days`, inclusive */
   from: number
   to: number
-  /** crew run that falls outside its job's start→finish */
-  outside: boolean
   /** job bar cut by the edge of the grid (the job starts before / ends after) */
   clipStart?: boolean
   clipEnd?: boolean
@@ -89,7 +87,6 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[]): 
   const first = days[0]
   const last = days[days.length - 1]
   const index = new Map(days.map((d, i) => [d, i]))
-  const jobById = new Map(jobs.map((j) => [j.id, j]))
   const items: CalItem[] = []
 
   for (const job of jobs) {
@@ -97,7 +94,7 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[]): 
     if (job.start_date > last || job.end_date < first) continue
     const from = index.get(job.start_date < first ? first : job.start_date)!
     const to = index.get(job.end_date > last ? last : job.end_date)!
-    items.push({ key: `job-${job.id}`, kind: 'job', group: job.id, colorKey: job.id, label: job.name, jobId: job.id, from, to, outside: false, clipStart: job.start_date < first, clipEnd: job.end_date > last, start: job.start_date, end: job.end_date })
+    items.push({ key: `job-${job.id}`, kind: 'job', group: job.id, colorKey: job.id, label: job.name, jobId: job.id, from, to, clipStart: job.start_date < first, clipEnd: job.end_date > last, start: job.start_date, end: job.end_date })
   }
 
   // crew + (job or title) → booked day indexes
@@ -114,20 +111,16 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[]): 
 
   for (const [key, { ev, days: booked }] of groups) {
     if (booked.size === 0) continue
-    const job = ev.job_id ? jobById.get(ev.job_id) : undefined
-    const dated = Boolean(job?.start_date && job?.end_date)
-    const isOutside = (i: number) => dated && (days[i] < job!.start_date! || days[i] > job!.end_date!)
     const group = ev.job_id ?? `t:${ev.crew_id}|${ev.title}`
     // Under its own job bar the crew name is enough.
     const label = ev.job_id ? ev.crew_name : `${ev.crew_name} · ${ev.title}`
     const sorted = [...booked].sort((a, b) => a - b)
     let run: CalItem | null = null
     for (const i of sorted) {
-      const out = isOutside(i)
-      if (run && run.to === i - 1 && run.outside === out) {
+      if (run && run.to === i - 1) {
         run.to = i
       } else {
-        run = { key: `${key}|${i}`, kind: 'crew', group, colorKey: ev.crew_id, label, jobId: ev.job_id, from: i, to: i, outside: out }
+        run = { key: `${key}|${i}`, kind: 'crew', group, colorKey: ev.crew_id, label, jobId: ev.job_id, from: i, to: i }
         items.push(run)
       }
     }
@@ -146,7 +139,7 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[]): 
     spans.set(item.group, span)
   }
   for (const [id, span] of spans) {
-    items.push({ key: `job-${id}`, kind: 'job', group: id, colorKey: id, label: span.name, jobId: id, from: span.from, to: span.to, outside: false, undated: true })
+    items.push({ key: `job-${id}`, kind: 'job', group: id, colorKey: id, label: span.name, jobId: id, from: span.from, to: span.to, undated: true })
   }
 
   // Groups in order of their first day; inside a group the job bar first.
@@ -231,7 +224,7 @@ export type AgendaGroup = {
   job: CalItem | null
   /** "Starts", "Day 3 of 10", "Finishes", "No dates set" */
   note: string | null
-  crews: { item: CalItem; note: string | null }[]
+  crews: CalItem[]
 }
 
 /**
@@ -258,11 +251,11 @@ export function agenda(days: string[], items: CalItem[], listDays: string[]) {
           g.job = item
           g.note = jobNote(day, item)
         } else {
-          g.crews.push({ item, note: item.outside ? 'Outside the job dates' : null })
+          g.crews.push(item)
         }
       }
       for (const g of groups) {
-        if (g.job || !g.crews[0].item.jobId) continue
+        if (g.job || !g.crews[0].jobId) continue
         const header = items.find((x) => x.kind === 'job' && x.group === g.group)
         if (header) {
           g.job = header

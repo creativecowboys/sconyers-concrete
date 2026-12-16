@@ -4,8 +4,7 @@ import { agenda, layoutWeeks, weekdayIso, type CalItem } from '@/lib/admin/calen
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-/** Calendar colours for crews, in the order crews first show up. No reds:
- *  red stripes mean "booked outside the job dates". */
+/** Calendar colours for crews, in the order crews first show up. No reds. */
 const CREW_COLORS = ['#039be5', '#33b679', '#8e24aa', '#3f51b5', '#f09300', '#0b8043', '#7986cb', '#616161']
 
 function short(iso: string) {
@@ -43,7 +42,6 @@ export default function HomeCalendar({
   const inWindow = new Set(windowDays)
   const weeks = layoutWeeks(days, items)
   const list = agenda(days, items, windowDays)
-  const outsideCount = items.filter((i) => i.outside).length
 
   return (
     <section className="adm-cal-wrap" id="calendar">
@@ -62,13 +60,6 @@ export default function HomeCalendar({
           <li><span className="adm-cal-key adm-cal-key-crew" /> Crews on that job, right under it</li>
         </ul>
       </div>
-
-      {outsideCount > 0 ? (
-        <div className="adm-note adm-note-bad adm-mb">
-          {outsideCount === 1 ? 'One crew booking falls' : `${outsideCount} crew bookings fall`}{' '}
-          outside the job&apos;s start and finish dates. They show with red stripes.
-        </div>
-      ) : null}
 
       {/* Laptop: month grid */}
       <div className="adm-cal">
@@ -151,8 +142,8 @@ export default function HomeCalendar({
                       {g.job ? <Bar item={g.job} note={g.note} /> : null}
                       {g.crews.length > 0 ? (
                         <div className={g.job ? 'adm-cal-grp-crews' : 'adm-cal-grp-crews adm-cal-grp-crews-solo'}>
-                          {g.crews.map(({ item, note }) => (
-                            <Bar key={item.key} item={item} color={colorOf.get(item.colorKey)} note={note} />
+                          {g.crews.map((item) => (
+                            <Bar key={item.key} item={item} color={colorOf.get(item.colorKey)} />
                           ))}
                         </div>
                       ) : g.job && !g.job.undated ? (
@@ -191,11 +182,10 @@ function Bar({
   const classes = [
     'adm-cal-bar',
     item.kind === 'job' ? 'adm-cal-bar-job' : 'adm-cal-bar-crew',
-    item.outside ? 'adm-cal-bar-out' : '',
     item.undated ? 'adm-cal-bar-undated' : '',
     className,
   ].join(' ')
-  const barStyle = { ...style, ...(item.kind === 'crew' && !item.outside ? { background: color } : {}) }
+  const barStyle = { ...style, ...(item.kind === 'crew' ? { background: color } : {}) }
   const body = (
     <>
       <span className="adm-cal-bar-label">{item.label}</span>
@@ -207,11 +197,7 @@ function Bar({
       {note ? <span className="adm-cal-bar-note">{note}</span> : null}
     </>
   )
-  const title = item.outside
-    ? `${item.label} (outside the job dates)`
-    : item.undated
-      ? `${item.label}: no start or finish set yet`
-      : item.label
+  const title = item.undated ? `${item.label}: no start or finish set yet` : item.label
   return item.jobId ? (
     <Link href={`/admin/jobs/${item.jobId}`} className={classes} style={barStyle} title={title}>
       {body}
