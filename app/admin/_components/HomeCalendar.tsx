@@ -60,7 +60,6 @@ export default function HomeCalendar({
         <ul className="adm-cal-legend">
           <li><span className="adm-cal-key adm-cal-key-job" /> Job, start to finish</li>
           <li><span className="adm-cal-key adm-cal-key-crew" /> Crews on that job, right under it</li>
-          <li><span className="adm-cal-key adm-cal-key-out" /> Crew outside the job dates</li>
         </ul>
       </div>
 

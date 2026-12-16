@@ -1336,7 +1336,6 @@ a.adm-row:hover {
 .adm-cal-key { width: 22px; height: 10px; border-radius: 3px; display: inline-block; }
 .adm-cal-key-job { background: #e3e5e8; border-left: 3px solid #5f6368; }
 .adm-cal-key-crew { background: #039be5; }
-.adm-cal-key-out { background: repeating-linear-gradient(135deg, var(--adm-bad) 0 4px, #e06666 4px 8px); }
 
 .adm-cal { display: none; background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: var(--adm-radius-lg); box-shadow: var(--adm-shadow); overflow: hidden; }
 .adm-cal-list { display: block; }
