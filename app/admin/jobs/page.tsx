@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { JobJump } from './JobJump'
-import { requireProfile } from '@/lib/admin/auth'
+import { requireOffice } from '@/lib/admin/auth'
 import { todayInGeorgia } from '@/lib/admin/format'
 import { JOB_COLUMNS, type Job } from '@/lib/admin/types'
 import JobCard from '../_components/JobCard'
@@ -13,7 +13,8 @@ export default async function JobsPage({
 }: {
   searchParams: Promise<Search>
 }) {
-  const profile = await requireProfile()
+  // Office only: crew logins don't see the job board or billing (Dave, Dec 17).
+  const profile = await requireOffice()
   const params = await searchParams
   const showAll = (Array.isArray(params.all) ? params.all[0] : params.all) === '1'
   const deleted = Array.isArray(params.deleted) ? params.deleted[0] : params.deleted

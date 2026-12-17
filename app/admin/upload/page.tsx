@@ -85,9 +85,11 @@ export default async function UploadPage({
         </>
       ) : null}
 
-      <p className="adm-mt-lg">
-        <Link href="/admin/media">See every photo on file →</Link>
-      </p>
+      {profile.role === 'office' ? (
+        <p className="adm-mt-lg">
+          <Link href="/admin/media">See every photo on file →</Link>
+        </p>
+      ) : null}
     </>
   )
 }

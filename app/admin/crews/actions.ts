@@ -162,3 +162,72 @@ export async function deleteCrew(formData: FormData) {
   revalidatePath('/admin')
   redirect('/admin/crews?deleted=1')
 }
+
+/**
+ * Crew logins (Dave, Dec 17: "The crew logins don't need to see the billing
+ * or in the job board, just schedule and drawings are ok"). A crew login is
+ * the `field` role: it sees the home calendar (look only), photo upload and
+ * Docs. Adding one puts the email on the sign-in allowlist; they sign in with
+ * the emailed link like everyone else. Office logins are never touched here.
+ */
+function cleanEmail(formData: FormData) {
+  const email = text(formData, 'email').toLowerCase()
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : ''
+}
+
+export async function addCrewLogin(formData: FormData) {
+  await requireOffice()
+  const email = cleanEmail(formData)
+  if (!email) redirect('/admin/crews?error=login-email#logins')
+  const fullName = text(formData, 'full_name') || null
+
+  const supabase = await createClient()
+  const [{ data: invite }, { data: profile }] = await Promise.all([
+    supabase.from('admin_invites').select('role').eq('email', email).maybeSingle<{ role: string }>(),
+    supabase.from('profiles').select('role').eq('email', email).maybeSingle<{ role: string }>(),
+  ])
+  if (invite?.role === 'office' || profile?.role === 'office') {
+    redirect('/admin/crews?error=login-office#logins')
+  }
+
+  const { error } = await supabase
+    .from('admin_invites')
+    .upsert({ email, role: 'field', full_name: fullName }, { onConflict: 'email' })
+  if (error) {
+    console.error('[admin/crews] add crew login failed:', error.message)
+    redirect('/admin/crews?error=login-save#logins')
+  }
+  // Someone removed earlier and added back: let them in again.
+  if (profile) {
+    const { error: wake } = await supabase
+      .from('profiles')
+      .update({ active: true, ...(fullName ? { full_name: fullName } : {}) })
+      .eq('email', email)
+      .eq('role', 'field')
+    if (wake) console.error('[admin/crews] reactivate crew login failed:', wake.message)
+  }
+
+  revalidatePath('/admin/crews')
+  redirect(`/admin/crews?login=added&who=${encodeURIComponent(email)}#logins`)
+}
+
+export async function removeCrewLogin(formData: FormData) {
+  await requireOffice()
+  const email = cleanEmail(formData)
+  if (!email) redirect('/admin/crews#logins')
+
+  const supabase = await createClient()
+  // Off the allowlist (no new sign-in links) and switched off (an open
+  // session stops working on the next page load). Field role only.
+  const [{ error: inviteError }, { error: profileError }] = await Promise.all([
+    supabase.from('admin_invites').delete().eq('email', email).eq('role', 'field'),
+    supabase.from('profiles').update({ active: false }).eq('email', email).eq('role', 'field'),
+  ])
+  if (inviteError || profileError) {
+    console.error('[admin/crews] remove crew login failed:', inviteError?.message ?? profileError?.message)
+    redirect('/admin/crews?error=login-save#logins')
+  }
+
+  revalidatePath('/admin/crews')
+  redirect(`/admin/crews?login=removed&who=${encodeURIComponent(email)}#logins`)
+}

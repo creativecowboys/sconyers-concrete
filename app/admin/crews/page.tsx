@@ -11,8 +11,10 @@ import CopyField from '../_components/CopyField'
 import SubmitButton from '../_components/SubmitButton'
 import {
   createCrew,
+  addCrewLogin,
   createCrewEvent,
   deleteCrewEvent,
+  removeCrewLogin,
   rotateFeedToken,
 } from './actions'
 
@@ -37,7 +39,12 @@ const ERRORS: Record<string, string> = {
   job: 'Pick the job the crew is on. If it just got deleted, reload the page.',
   save: 'That did not save. Try again.',
   confirm: 'Confirm before deleting a crew.',
+  'login-email': 'Type a full email address for the crew login.',
+  'login-office': 'That email is an office login, so it stays as it is. Use another email for the crew login.',
+  'login-save': 'The crew login did not save. Try again.',
 }
+
+type LoginRow = { email: string; full_name: string | null; signedIn: boolean }
 
 /** "08:00:00" → "8:00 AM". */
 function clockLabel(time: string | null) {
@@ -69,7 +76,10 @@ export default async function CrewsPage({
   const origin = await getOrigin()
   const supabase = await createClient()
 
-  const [{ data: crews }, { data: events }, { data: jobs }] = await Promise.all([
+  const loginNote = pick('login')
+  const loginWho = pick('who') ?? ''
+
+  const [{ data: crews }, { data: events }, { data: jobs }, { data: invites }, { data: fieldProfiles }] = await Promise.all([
     supabase.from('crews').select('id, name, feed_token, active').order('name'),
     supabase
       .from('crew_events')
@@ -83,7 +93,33 @@ export default async function CrewsPage({
       .in('status', ['bidding', 'upcoming', 'active', 'on_hold'])
       .order('name')
       .limit(300),
+    supabase.from('admin_invites').select('email, full_name').eq('role', 'field').order('email').limit(500),
+    supabase.from('profiles').select('email, full_name, active').eq('role', 'field').limit(500),
   ])
+
+  // Crew logins: everyone on the allowlist as field, plus any field login
+  // still switched on without an allowlist row, so nobody is left out.
+  const profileByEmail = new Map(
+    ((fieldProfiles ?? []) as { email: string; full_name: string | null; active: boolean }[]).map((p) => [
+      p.email.toLowerCase(),
+      p,
+    ])
+  )
+  const logins = new Map<string, LoginRow>()
+  for (const invite of (invites ?? []) as { email: string; full_name: string | null }[]) {
+    const p = profileByEmail.get(invite.email.toLowerCase())
+    logins.set(invite.email.toLowerCase(), {
+      email: invite.email,
+      full_name: invite.full_name ?? p?.full_name ?? null,
+      signedIn: Boolean(p?.active),
+    })
+  }
+  for (const [email, p] of profileByEmail) {
+    if (p.active && !logins.has(email)) logins.set(email, { email: p.email, full_name: p.full_name, signedIn: true })
+  }
+  const loginList = [...logins.values()].sort((a, b) =>
+    (a.full_name || a.email).localeCompare(b.full_name || b.email)
+  )
 
   const crewList = (crews ?? []) as Crew[]
   const eventList = (events ?? []) as EventRow[]
@@ -289,6 +325,70 @@ export default async function CrewsPage({
         </label>
         <SubmitButton className="adm-btn adm-btn-block" pendingLabel="Adding…">
           Add crew
+        </SubmitButton>
+      </form>
+
+      <h2 className="adm-mt-lg adm-mb" id="logins">Crew logins</h2>
+      <p className="adm-small adm-muted adm-mb">
+        A crew login sees the schedule (to look at only), the drawings in Docs
+        and photo upload. It does not see the job board or any billing. They
+        sign in at <strong>{origin}/admin/login</strong> with the email you
+        add here and get a sign-in link by email.
+      </p>
+
+      {loginNote === 'added' ? (
+        <div className="adm-note adm-note-ok adm-mb">
+          <strong>{loginWho || 'That email'} can sign in now.</strong> Send them
+          the sign-in page: {origin}/admin/login
+        </div>
+      ) : null}
+      {loginNote === 'removed' ? (
+        <div className="adm-note adm-mb">
+          {loginWho || 'That login'} is removed and can no longer sign in.
+        </div>
+      ) : null}
+
+      <div className="adm-card adm-mb">
+        {loginList.length === 0 ? (
+          <p className="adm-small adm-muted">No crew logins yet.</p>
+        ) : (
+          <div className="adm-stack">
+            {loginList.map((login) => (
+              <div key={login.email} className="adm-row">
+                <div className="adm-row-title">
+                  <span>{login.full_name || login.email}</span>
+                  <span className="adm-badge">{login.signedIn ? 'Has signed in' : 'Not signed in yet'}</span>
+                </div>
+                {login.full_name ? <div className="adm-row-meta">{login.email}</div> : null}
+                <form action={removeCrewLogin} className="adm-mt">
+                  <input type="hidden" name="email" value={login.email} />
+                  <SubmitButton
+                    className="adm-btn adm-btn-sm"
+                    pendingLabel="Removing…"
+                    confirm={`Remove the crew login for ${login.full_name || login.email}? They won't be able to sign in.`}
+                  >
+                    Remove login
+                  </SubmitButton>
+                </form>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <form action={addCrewLogin} className="adm-card">
+        <label className="adm-field">
+          <span className="adm-field-label">
+            Email <span className="adm-req">*</span>
+          </span>
+          <input type="email" name="email" required placeholder="name@example.com" autoComplete="off" />
+        </label>
+        <label className="adm-field">
+          <span className="adm-field-label">Name</span>
+          <input type="text" name="full_name" placeholder="Who it is" autoComplete="off" />
+        </label>
+        <SubmitButton className="adm-btn adm-btn-block" pendingLabel="Adding…">
+          Add crew login
         </SubmitButton>
       </form>
     </>

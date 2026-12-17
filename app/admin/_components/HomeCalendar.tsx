@@ -25,6 +25,7 @@ export default function HomeCalendar({
   windowDays,
   items,
   today,
+  readOnly = false,
 }: {
   /** whole weeks, Sunday to Saturday, covering the window */
   days: string[]
@@ -32,6 +33,8 @@ export default function HomeCalendar({
   windowDays: string[]
   items: CalItem[]
   today: string
+  /** Crew logins (Dave, Dec 17): look only. No scheduling, no links into jobs. */
+  readOnly?: boolean
 }) {
   const colorOf = new Map<string, string>()
   for (const item of items) {
@@ -44,7 +47,7 @@ export default function HomeCalendar({
   const list = agenda(days, items, windowDays)
 
   return (
-    <section className="adm-cal-wrap" id="calendar">
+    <section className={readOnly ? 'adm-cal-wrap adm-cal-ro' : 'adm-cal-wrap'} id="calendar">
       <div className="adm-cal-head">
         <div>
           <h2 className="adm-section-title">Next 30 days</h2>
@@ -52,9 +55,11 @@ export default function HomeCalendar({
             {short(windowDays[0])} – {short(windowDays[windowDays.length - 1])}
           </p>
         </div>
-        <button type="button" className="adm-btn adm-btn-primary adm-btn-sm adm-cal-add" data-schedule-day={today}>
-          + Schedule
-        </button>
+        {readOnly ? null : (
+          <button type="button" className="adm-btn adm-btn-primary adm-btn-sm adm-cal-add" data-schedule-day={today}>
+            + Schedule
+          </button>
+        )}
         <ul className="adm-cal-legend">
           <li><span className="adm-cal-key adm-cal-key-job" /> Job, start to finish</li>
           <li><span className="adm-cal-key adm-cal-key-crew" /> Crews on that job, right under it</li>
@@ -85,10 +90,10 @@ export default function HomeCalendar({
                     day === today ? 'adm-cal-day-today' : '',
                   ].join(' ')}
                   style={{ gridColumn: c + 1 }}
-                  data-schedule-day={day}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Schedule on ${MONTHS[m - 1]} ${d}`}
+                  data-schedule-day={readOnly ? undefined : day}
+                  role={readOnly ? undefined : 'button'}
+                  tabIndex={readOnly ? undefined : 0}
+                  aria-label={readOnly ? undefined : `Schedule on ${MONTHS[m - 1]} ${d}`}
                 >
                   <span className="adm-cal-num">{d === 1 ? `${MONTHS[m - 1]} 1` : d}</span>
                   <span className="adm-cal-plus" aria-hidden="true">+</span>
@@ -107,6 +112,7 @@ export default function HomeCalendar({
               <Bar
                 key={`${seg.key}-${week.days[0]}`}
                 item={seg}
+                link={!readOnly}
                 color={colorOf.get(seg.colorKey)}
                 className={[
                   seg.continuesLeft ? 'adm-cal-cont-l' : '',
@@ -139,11 +145,11 @@ export default function HomeCalendar({
                 <div className="adm-cal-li-items">
                   {groups.map((g) => (
                     <div key={g.group} className="adm-cal-grp">
-                      {g.job ? <Bar item={g.job} note={g.note} /> : null}
+                      {g.job ? <Bar item={g.job} note={g.note} link={!readOnly} /> : null}
                       {g.crews.length > 0 ? (
                         <div className={g.job ? 'adm-cal-grp-crews' : 'adm-cal-grp-crews adm-cal-grp-crews-solo'}>
                           {g.crews.map((item) => (
-                            <Bar key={item.key} item={item} color={colorOf.get(item.colorKey)} />
+                            <Bar key={item.key} item={item} link={!readOnly} color={colorOf.get(item.colorKey)} />
                           ))}
                         </div>
                       ) : g.job && !g.job.undated ? (
@@ -158,10 +164,12 @@ export default function HomeCalendar({
         )}
       </div>
 
-      <p className="adm-small adm-muted adm-mt">
-        Click any day to book a crew or set a job&apos;s dates. Move or remove a booking on the{' '}
-        <Link href="/admin/schedule">Schedule</Link>.
-      </p>
+      {readOnly ? null : (
+        <p className="adm-small adm-muted adm-mt">
+          Click any day to book a crew or set a job&apos;s dates. Move or remove a booking on the{' '}
+          <Link href="/admin/schedule">Schedule</Link>.
+        </p>
+      )}
     </section>
   )
 }
@@ -170,10 +178,13 @@ function Bar({
   item,
   color,
   note,
+  link = true,
   className = '',
   style,
 }: {
   item: CalItem
+  /** false on a crew login: the job page is office only */
+  link?: boolean
   color?: string
   note?: string | null
   className?: string
@@ -202,7 +213,7 @@ function Bar({
         ? `${item.label}: the crews finish ${item.offBy.replace(/ (over|under)$/, (m) => (m === ' over' ? ' after' : ' before'))} the job's finish`
         : `${item.label}: ${item.offBy} the job's finish`
       : item.label
-  return item.jobId ? (
+  return item.jobId && link ? (
     <Link href={`/admin/jobs/${item.jobId}`} className={classes} style={barStyle} title={title}>
       {body}
     </Link>

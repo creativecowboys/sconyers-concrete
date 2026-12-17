@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { requireProfile } from '@/lib/admin/auth'
+import { requireOffice } from '@/lib/admin/auth'
 import { formatBytes, formatDate, formatDateTime } from '@/lib/admin/format'
 import {
   GOOGLE_STATUS_LABELS,
@@ -35,7 +35,8 @@ export default async function MediaLibraryPage({
 }) {
   // Everyone signed in sees the whole library. One crew, one shared set of
   // pictures — the office/field split on viewing went with the review queue.
-  const profile = await requireProfile()
+  // Office only: crew logins don't see the job board or billing (Dave, Dec 17).
+  const profile = await requireOffice()
   const office = profile.role === 'office'
 
   const params = await searchParams

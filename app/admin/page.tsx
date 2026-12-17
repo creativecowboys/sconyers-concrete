@@ -32,14 +32,14 @@ export default async function AdminHome({
   // planned; 80/20 jobs measure SOV % complete vs the schedule.
   // "Today" is Georgia's today — a 9pm upload must not roll into tomorrow.
   const today = todayInGeorgia()
-  const { data: activeRows } = await supabase
+  const { data: activeRows } = office ? await supabase
     .from('jobs')
     .select(
       'id, name, status, start_date, end_date, job_type, day_rate_cents, days_bid, contract_cents, crew_share_pct'
     )
     .eq('status', 'active')
     .order('name')
-    .limit(200)
+    .limit(200) : { data: [] }
   const activeList = (activeRows ?? []) as JobRow[]
   const activeIds = activeList.map((job) => job.id)
   const sovJobIds = activeList
@@ -114,9 +114,10 @@ export default async function AdminHome({
   // it rolls forward on its own. Laid out in whole Sunday–Saturday weeks.
   const windowDays = Array.from({ length: 30 }, (_, i) => addDays(today, i))
   const calendarDays = gridDays(windowDays[0], windowDays[29])
+  // Crew logins get the same calendar, to look at only (Dave, Dec 17).
   const [calendarItems, picker] = office
     ? await Promise.all([loadCalendar(supabase, calendarDays), loadPicker(supabase)])
-    : [[], { crews: [], jobs: [] }]
+    : [await loadCalendar(supabase, calendarDays), { crews: [], jobs: [] }]
   const schedNote = office ? scheduleNote(params) : null
 
   const docs = (docsResult.data ?? []) as DocumentRow[]
@@ -132,7 +133,7 @@ export default async function AdminHome({
           <p>
             {office
               ? 'Create jobs, check on the crews and keep the photos moving.'
-              : 'Pull up a job and send in photos.'}
+              : 'Check the schedule, open the drawings and send in photos.'}
           </p>
         </div>
       </div>
@@ -147,15 +148,15 @@ export default async function AdminHome({
       {/* The everyday jobs, one tap each. Upload stays the page's one red thing. */}
       <div className="adm-tiles" role="list">
         <Tile href="/admin/upload" icon="upload" title="Upload photos" sub="Jobsite photos or video" primary />
-        <Tile href="/admin/jobs" icon="jobs" title="Jobs" sub="Look up a job" />
-        <Tile href="/admin/media" icon="photos" title="Photo library" sub="Everything on file" />
         {office ? (
           <>
+            <Tile href="/admin/jobs" icon="jobs" title="Jobs" sub="Look up a job" />
+            <Tile href="/admin/media" icon="photos" title="Photo library" sub="Everything on file" />
             <Tile href="/admin/jobs/new" icon="plus" title="New job" sub="Add it to the list" />
             <Tile href="/admin/schedule" icon="calendar" title="Crew schedule" sub="Who is where this week" />
           </>
         ) : (
-          <Tile href="/admin/docs" icon="docs" title="Docs" sub="Shared files and forms" />
+          <Tile href="/admin/docs" icon="docs" title="Drawings" sub="Drawing sets and shared files" />
         )}
       </div>
 
@@ -169,10 +170,13 @@ export default async function AdminHome({
         <CalendarScheduler crews={picker.crews} jobs={picker.jobs} today={today}>
           <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} />
         </CalendarScheduler>
-      ) : null}
+      ) : (
+        <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} readOnly />
+      )}
 
       <div className="adm-home-cols">
-        <JobHealthPanel jobs={health} />
+        {/* Job health carries billing (SOV, days bid): office only. */}
+        {office ? <JobHealthPanel jobs={health} /> : null}
         <DocsCard docs={docs} total={docsTotal} signed={docUrls} />
       </div>
 

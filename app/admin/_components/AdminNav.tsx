@@ -11,10 +11,12 @@ type Item = { href: string; label: string; icon: IconName; officeOnly?: boolean;
 
 const ITEMS: Item[] = [
   { href: '/admin', label: 'Home', icon: 'home' },
-  { href: '/admin/jobs', label: 'Jobs', icon: 'jobs' },
+  // Crew logins see only the schedule (Home), photo upload and the drawings
+  // in Docs: no job board, no billing (Dave, Dec 17).
+  { href: '/admin/jobs', label: 'Jobs', icon: 'jobs', officeOnly: true },
   { href: '/admin/upload', label: 'Upload', icon: 'upload' },
-  { href: '/admin/media', label: 'Photos', icon: 'photos' },
-  { href: '/admin/docs', label: 'Docs', icon: 'docs', hint: 'Shared files and forms' },
+  { href: '/admin/media', label: 'Photos', icon: 'photos', officeOnly: true },
+  { href: '/admin/docs', label: 'Docs', icon: 'docs', hint: 'Drawings, shared files and forms' },
     { href: '/admin/schedule', label: 'Schedule', icon: 'calendar', officeOnly: true, hint: 'Who is on which job, by day' },
   { href: '/admin/crews', label: 'Crews', icon: 'crews', officeOnly: true, hint: 'Calendar links and crew list' },
   { href: '/admin/google', label: 'Google', icon: 'google', officeOnly: true, hint: 'Photos waiting for the listing', settings: true },

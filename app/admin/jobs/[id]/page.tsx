@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { requireProfile } from '@/lib/admin/auth'
+import { requireOffice } from '@/lib/admin/auth'
 import { crewDayRecap, type RecapBooking } from '@/lib/admin/billing-days'
 import { formatDate, formatDateTime, todayInGeorgia } from '@/lib/admin/format'
 import { formatCents, splitContract } from '@/lib/admin/money'
@@ -38,7 +38,8 @@ export default async function JobDetailPage({
 }) {
   const { id } = await params
   const search = await searchParams
-  const profile = await requireProfile()
+  // Office only: crew logins don't see the job board or billing (Dave, Dec 17).
+  const profile = await requireOffice()
   const supabase = await createClient()
 
   const { data: job } = await supabase

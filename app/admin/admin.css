@@ -1673,3 +1673,8 @@ a.adm-row:hover {
 .adm-notes-view .adm-dates-pencil { margin: -0.4rem 0 0; flex: none; }
 .adm-notes-edit { max-width: 40rem; }
 .adm-notes-edit textarea { width: 100%; min-height: 8rem; }
+
+/* Crew logins see the calendar to look at only (Dec 17) */
+.adm-cal-ro .adm-cal-day { cursor: default; }
+.adm-cal-ro .adm-cal-day:hover { background: transparent; }
+.adm-cal-ro .adm-cal-plus { display: none; }

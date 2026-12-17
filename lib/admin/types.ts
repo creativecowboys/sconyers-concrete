@@ -20,7 +20,7 @@ export const JOB_STATUSES = [
 export type JobStatus = (typeof JOB_STATUSES)[number]
 
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
-  bidding: 'Bidding',
+  bidding: 'Awarded', // Dave, Dec 17: "awarded instead of bidding" (label only; the stored value stays 'bidding')
   upcoming: 'Upcoming',
   active: 'Active',
   on_hold: 'On hold',
