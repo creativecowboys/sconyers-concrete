@@ -107,3 +107,16 @@ test('crew bars carry over/under against the job finish, using bookings past the
   const noJob = buildItems(days, [], [ev('1', 'a', '2026-12-15', null, null)])
   assert.equal(noJob.find((i) => i.kind === 'crew')!.offBy, undefined)
 })
+
+test('the job bar carries its own over/under: where its last crew finishes', () => {
+  const garage = { id: 'g', name: "Josh's Garage", start_date: '2026-12-24', end_date: '2026-12-28' }
+  const gev = (crew: string, s: string, e: string | null) => ({ ...ev(crew + s, crew, s, e, 'g'), job_name: "Josh's Garage" })
+  const jobOf = (items: ReturnType<typeof buildItems>) => items.find((i) => i.kind === 'job')!.offBy
+  // two crews, the later one runs 2 days past the finish
+  assert.equal(jobOf(buildItems(days, [garage], [gev('c1', '2026-12-24', '2026-12-26'), gev('c3', '2026-12-24', '2026-12-30')])), '2 days over')
+  // every crew stops early: the job is under by the latest one
+  assert.equal(jobOf(buildItems(days, [garage], [gev('c1', '2026-12-24', '2026-12-25'), gev('c3', '2026-12-24', '2026-12-26')])), '2 days under')
+  // finishes on the day, or no crew yet: nothing beside the name
+  assert.equal(jobOf(buildItems(days, [garage], [gev('c3', '2026-12-24', '2026-12-28')])), undefined)
+  assert.equal(jobOf(buildItems(days, [garage], [])), undefined)
+})

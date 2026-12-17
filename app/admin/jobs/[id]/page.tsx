@@ -21,6 +21,7 @@ import { jobDeleteCounts } from '@/lib/admin/job-delete'
 import CrewDaysRecap from './CrewDaysRecap'
 import DeleteJob from './DeleteJob'
 import JobDates from './JobDates'
+import JobNotes from './JobNotes'
 
 type Search = Record<string, string | string[] | undefined>
 
@@ -64,6 +65,8 @@ export default async function JobDetailPage({
   const scheduleProblem = first(search.schedule)
   // Set by the date pencil when it could not save.
   const datesProblem = first(search.dates_error)
+  // Set by the notes pencil when it could not save.
+  const notesProblem = first(search.notes_error)
 
   // RLS already limits the field to their own rows, so these queries are safe
   // to run for both roles without a role branch.
@@ -168,6 +171,12 @@ export default async function JobDetailPage({
         </div>
       ) : null}
 
+      {notesProblem ? (
+        <div className="adm-note adm-note-warn adm-mb">
+          <strong>The notes did not save.</strong> Try the pencil again.
+        </div>
+      ) : null}
+
       {datesProblem ? (
         <div className="adm-note adm-note-warn adm-mb">
           <strong>The dates did not change.</strong>{' '}
@@ -259,9 +268,11 @@ export default async function JobDetailPage({
               )}
             </dd>
           </div>
-          <div>
+          <div id="notes">
             <dt>Notes</dt>
-            <dd className="adm-multiline">{job.notes || '—'}</dd>
+            <dd>
+              <JobNotes jobId={job.id} notes={job.notes} canEdit={profile.role === 'office'} />
+            </dd>
           </div>
         </dl>
       </div>

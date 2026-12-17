@@ -198,7 +198,9 @@ function Bar({
   const title = item.undated
     ? `${item.label}: no start or finish set yet`
     : item.offBy
-      ? `${item.label}: ${item.offBy} the job's finish`
+      ? item.kind === 'job'
+        ? `${item.label}: the crews finish ${item.offBy.replace(/ (over|under)$/, (m) => (m === ' over' ? ' after' : ' before'))} the job's finish`
+        : `${item.label}: ${item.offBy} the job's finish`
       : item.label
   return item.jobId ? (
     <Link href={`/admin/jobs/${item.jobId}`} className={classes} style={barStyle} title={title}>

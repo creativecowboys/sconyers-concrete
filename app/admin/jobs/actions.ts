@@ -197,6 +197,31 @@ export async function updateJobDates(formData: FormData) {
 }
 
 /**
+ * The pencil next to Notes on the job page (Dave, Dec 17: "add a pencil icon
+ * so we can start typing notes without hitting edit"). Changes only the
+ * notes, so the crew calendar is never touched. Office only, like Edit.
+ */
+export async function updateJobNotes(formData: FormData) {
+  await requireOffice()
+
+  const id = text(formData, 'id')
+  if (!id) redirect('/admin/jobs')
+
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('jobs')
+    .update({ notes: nullable(formData, 'notes') })
+    .eq('id', id)
+  if (error) {
+    console.error('[admin/jobs] notes update failed:', error.message)
+    redirect(`/admin/jobs/${id}?notes_error=save#notes`)
+  }
+
+  revalidatePath(`/admin/jobs/${id}`)
+  redirect(`/admin/jobs/${id}#notes`)
+}
+
+/**
  * Delete a job (Dave, Dec 17). Its crew bookings go with it, because a crew
  * can't be on the calendar without a job, and its SOV lines go by cascade.
  * Photos, video and flagged changes stay: the database clears their link and

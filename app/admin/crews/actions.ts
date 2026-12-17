@@ -93,19 +93,25 @@ export async function createCrewEvent(formData: FormData) {
 }
 
 /**
- * Remove one entry from a crew's board. No redirect: the Crews page refreshes
+ * Remove an entry, or a run of back-to-back days, from a crew's board. No redirect: the Crews page refreshes
  * in place and keeps its scroll, so Dave can remove one after another without
  * being sent back to the top (Dec 17: "it needs to just stay on the card, so i
  * can keep removing as needed").
  */
 export async function deleteCrewEvent(formData: FormData) {
   await requireOffice()
-  const id = text(formData, 'id')
-  if (!id) return
+  // One card can stand for several back-to-back days, so several ids.
+  const ids = formData
+    .getAll('id')
+    .filter((v): v is string => typeof v === 'string' && v.trim() !== '')
+    .map((v) => v.trim())
+  if (ids.length === 0) return
 
   const supabase = await createClient()
-  const { error } = await supabase.from('crew_events').delete().eq('id', id)
-  if (error) console.error('[admin/crews] delete event failed:', error.message)
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await supabase.from('crew_events').delete().in('id', ids.slice(i, i + 200))
+    if (error) console.error('[admin/crews] delete event failed:', error.message)
+  }
 
   revalidatePath('/admin/crews')
   revalidatePath('/admin/schedule')

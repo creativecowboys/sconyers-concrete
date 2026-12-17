@@ -4,6 +4,7 @@ import { getOrigin } from '@/lib/admin/origin'
 import type { Crew } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
 import { isIsoDate } from '@/lib/admin/week'
+import { boardRuns } from '@/lib/admin/crew-runs'
 import CrewHeader from './CrewHeader'
 import JobAndDates, { type DatedJob } from './JobAndDates'
 import CopyField from '../_components/CopyField'
@@ -20,6 +21,7 @@ type Search = Record<string, string | string[] | undefined>
 type EventRow = {
   id: string
   crew_id: string
+  job_id: string | null
   title: string
   location: string | null
   notes: string | null
@@ -71,10 +73,10 @@ export default async function CrewsPage({
     supabase.from('crews').select('id, name, feed_token, active').order('name'),
     supabase
       .from('crew_events')
-      .select('id, crew_id, title, location, notes, starts_on, ends_on, start_time, end_time')
+      .select('id, crew_id, job_id, title, location, notes, starts_on, ends_on, start_time, end_time')
       .gte('starts_on', new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10))
       .order('starts_on')
-      .limit(300),
+      .limit(2000),
     supabase
       .from('jobs')
       .select('id, name, start_date, end_date')
@@ -191,7 +193,7 @@ export default async function CrewsPage({
 
             return (
               <div key={crew.id} className="adm-card">
-                <CrewHeader id={crew.id} name={crew.name} upcoming={crewEvents.length} />
+                <CrewHeader id={crew.id} name={crew.name} upcoming={boardRuns(crewEvents).length} />
 
                 <CopyField value={feedUrl} label="Calendar subscription link" />
 
@@ -227,16 +229,17 @@ export default async function CrewsPage({
                   <p className="adm-small adm-muted">Nothing scheduled.</p>
                 ) : (
                   <div className="adm-stack">
-                    {crewEvents.map((event) => (
-                      <div key={event.id} className="adm-row">
+                    {/* Back-to-back days as one card (Dave, Dec 17: "do them
+                        consecutively, not each day being a card"). */}
+                    {boardRuns(crewEvents).map(({ entry: event, ids, from, to, days }) => (
+                      <div key={ids[0]} className="adm-row">
                         <div className="adm-row-title">
                           <span>{event.title}</span>
+                          <span className="adm-badge">{days} {days === 1 ? 'day' : 'days'}</span>
                         </div>
                         <div className="adm-row-meta">
-                          {formatDate(event.starts_on)}
-                          {event.ends_on && event.ends_on !== event.starts_on
-                            ? ` → ${formatDate(event.ends_on)}`
-                            : ''}
+                          {formatDate(from)}
+                          {to !== from ? ` → ${formatDate(to)}` : ''}
                           {event.start_time ? ` · ${clockLabel(event.start_time)}` : ' · all day'}
                           {event.end_time ? `–${clockLabel(event.end_time)}` : ''}
                         </div>
@@ -244,9 +247,19 @@ export default async function CrewsPage({
                           <div className="adm-row-meta">{event.location}</div>
                         ) : null}
                         <form action={deleteCrewEvent} className="adm-mt">
-                          <input type="hidden" name="id" value={event.id} />
-                          <SubmitButton className="adm-btn adm-btn-sm" pendingLabel="Removing…">
-                            Remove
+                          {ids.map((id) => (
+                            <input key={id} type="hidden" name="id" value={id} />
+                          ))}
+                          <SubmitButton
+                            className="adm-btn adm-btn-sm"
+                            pendingLabel="Removing…"
+                            confirm={
+                              days > 1
+                                ? `Remove all ${days} days of ${event.title} for ${crew.name}? To take off only some days, use Change dates on the job page.`
+                                : undefined
+                            }
+                          >
+                            {days > 1 ? `Remove all ${days} days` : 'Remove'}
                           </SubmitButton>
                         </form>
                       </div>

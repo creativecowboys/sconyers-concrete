@@ -40,7 +40,8 @@ export type CalItem = {
   /** job page this item opens, if any */
   jobId: string | null
   /** crew bars on a dated job whose last booked day is not the job's finish:
-   *  "2 days over" / "1 day under", weekends counted (Dave, Dec 17) */
+   *  "2 days over" / "1 day under", weekends counted (Dave, Dec 17). On a job
+   *  bar: where the last of its crews finishes against the job's finish. */
   offBy?: string
   /** index into `days`, inclusive */
   from: number
@@ -142,6 +143,22 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[], l
     if (end > (crewEnd.get(key) ?? '')) crewEnd.set(key, end)
   }
   const jobEnd = new Map(jobs.filter((j) => j.start_date && j.end_date).map((j) => [j.id, j.end_date!]))
+
+  // The job's own over / under, next to its name (Dave, Dec 17: "on the name
+  // of the job on the calendar view, i need the days the job that went over
+  // under"): where the last crew on it finishes against the job's finish.
+  const lastCrewDay = new Map<string, string>()
+  for (const [key, end] of crewEnd) {
+    const jobId = key.slice(key.indexOf('|') + 1)
+    if (end > (lastCrewDay.get(jobId) ?? '')) lastCrewDay.set(jobId, end)
+  }
+  for (const item of items) {
+    if (item.kind !== 'job' || !item.jobId) continue
+    const finish = jobEnd.get(item.jobId)
+    const last = lastCrewDay.get(item.jobId)
+    const offBy = finish && last ? crewOffBy(last, finish) : null
+    if (offBy) item.offBy = offBy
+  }
 
   for (const [key, { ev, days: booked }] of groups) {
     if (booked.size === 0) continue
