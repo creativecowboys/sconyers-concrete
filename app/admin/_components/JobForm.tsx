@@ -15,6 +15,7 @@ export default function JobForm({
   crews,
   error,
   submitLabel,
+  scope,
 }: {
   action: (formData: FormData) => void | Promise<void>
   job?: Job
@@ -22,6 +23,8 @@ export default function JobForm({
   crews: CrewOption[]
   error?: string
   submitLabel: string
+  /** jobs.scope, read on its own (see lib/admin/job-scope.ts) */
+  scope?: string | null
 }) {
   return (
     <form action={action} className="adm-card">
@@ -115,6 +118,16 @@ export default function JobForm({
 
       {/* Day rate or 80/20, and the numbers that go with it. Client-side only for the toggle and the live split. */}
       <JobTypeFields job={job} />
+
+      <h3 className="adm-form-section">Scope</h3>
+
+      <label className="adm-field">
+        <span className="adm-field-label">
+          Scope of work
+          <span className="adm-field-hint">One scope per line, like 4&quot; sidewalk or curb and gutter.</span>
+        </span>
+        <textarea name="scope" rows={5} defaultValue={scope ?? ''} />
+      </label>
 
       <h3 className="adm-form-section">Notes for the crew</h3>
 

@@ -195,6 +195,10 @@ create table if not exists public.jobs (
 );
 
 create index if not exists jobs_status_idx on public.jobs (status);
+
+-- Scope of work, one scope per line (Dave, Dec 17: "on the job creation page,
+-- we need to add in a scope field. Something chip can add scopes").
+alter table public.jobs add column if not exists scope text;
 create index if not exists jobs_name_idx on public.jobs (lower(name));
 
 create or replace function public.touch_updated_at()

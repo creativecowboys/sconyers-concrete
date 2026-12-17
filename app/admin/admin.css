@@ -1679,3 +1679,13 @@ a.adm-row:hover {
 .adm-cal-ro .adm-cal-day:hover { background: transparent; }
 .adm-cal-ro .adm-cal-plus { display: none; }
 .adm-dates-clear { margin-top: 0.6rem; }
+.adm-scope-list { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; }
+
+/* Quick "Add a crew" under each job card on the board (Dec 17) */
+.adm-jobcard-wrap { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.adm-jobcard-wrap > .adm-jobcard { flex: 1; }
+.adm-jobcard-quick { padding: 0 0.4rem; }
+.adm-jobcard-quick > summary { cursor: pointer; font-weight: 600; color: var(--adm-accent); padding: 0.35rem 0; list-style: none; }
+.adm-jobcard-quick > summary::-webkit-details-marker { display: none; }
+.adm-jobcard-quick-form { display: grid; gap: 0.6rem; padding: 0.8rem 0.9rem; margin-top: 0.3rem; background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: 0.9rem; }
+.adm-jobcard-quick-form .adm-field { margin-bottom: 0; }

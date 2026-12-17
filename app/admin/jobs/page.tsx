@@ -4,6 +4,7 @@ import { requireOffice } from '@/lib/admin/auth'
 import { todayInGeorgia } from '@/lib/admin/format'
 import { JOB_COLUMNS, type Job } from '@/lib/admin/types'
 import JobCard from '../_components/JobCard'
+import QuickCrew from './QuickCrew'
 import { createClient } from '@/lib/supabase/server'
 
 type Search = Record<string, string | string[] | undefined>
@@ -19,6 +20,12 @@ export default async function JobsPage({
   const showAll = (Array.isArray(params.all) ? params.all[0] : params.all) === '1'
   const deleted = Array.isArray(params.deleted) ? params.deleted[0] : params.deleted
   const bookingsLeft = (Array.isArray(params.bookings_left) ? params.bookings_left[0] : params.bookings_left) === '1'
+  const one = (key: string) => (Array.isArray(params[key]) ? params[key]?.[0] : params[key]) as string | undefined
+  // Set by the quick "Add a crew" on a card.
+  const crewSaved = one('crew_saved')
+  const crewProblem = one('crew_error')
+  const crewJob = one('job')
+  const added = Number(one('added'))
 
   const supabase = await createClient()
   let request = supabase
@@ -32,11 +39,37 @@ export default async function JobsPage({
 
   const [{ data, error }, { data: crewRows }] = await Promise.all([
     request,
-    supabase.from('crews').select('id, name'),
+    supabase.from('crews').select('id, name, active').order('name'),
   ])
   const jobs = (data ?? []) as Job[]
   const today = todayInGeorgia()
   const crewName = new Map((crewRows ?? []).map((crew) => [crew.id, crew.name as string]))
+  const activeCrews = ((crewRows ?? []) as { id: string; name: string; active: boolean }[])
+    .filter((crew) => crew.active)
+    .map(({ id, name }) => ({ id, name }))
+
+  // Every crew booked on each job, not only the job's Crew line, so a crew
+  // added from the card shows on it straight away.
+  const { data: bookingRows } = jobs.length
+    ? await supabase
+        .from('crew_events')
+        .select('job_id, crew_id')
+        .in('job_id', jobs.map((job) => job.id))
+        .limit(10000)
+    : { data: [] }
+  const crewsOnJob = new Map<string, Set<string>>()
+  for (const job of jobs) if (job.crew_id) crewsOnJob.set(job.id, new Set([job.crew_id]))
+  for (const row of (bookingRows ?? []) as { job_id: string | null; crew_id: string }[]) {
+    if (!row.job_id) continue
+    const set = crewsOnJob.get(row.job_id) ?? new Set<string>()
+    set.add(row.crew_id)
+    crewsOnJob.set(row.job_id, set)
+  }
+  const crewLabel = (job: Job) => {
+    const names = [...(crewsOnJob.get(job.id) ?? [])].map((id) => crewName.get(id) ?? 'Crew').sort()
+    return names.length ? names.join(', ') : null
+  }
+  const crewJobName = crewJob ? jobs.find((job) => job.id === crewJob)?.name : undefined
 
   return (
     <>
@@ -62,6 +95,27 @@ export default async function JobsPage({
           {bookingsLeft
             ? ' Some of its crew bookings did not come off the calendar. Tell Creative Cowboys.'
             : ' Its crew bookings came off the calendar.'}
+        </div>
+      ) : null}
+
+      {crewSaved ? (
+        <div className="adm-note adm-note-ok adm-mb">
+          <strong>{crewSaved.slice(0, 80)}</strong> is on {crewJobName ?? 'the job'}
+          {added > 0 ? ` for ${added} ${added === 1 ? 'day' : 'days'}.` : '. It already had every one of those days.'}
+        </div>
+      ) : null}
+      {crewProblem ? (
+        <div className="adm-note adm-note-warn adm-mb">
+          <strong>The crew was not added.</strong>{' '}
+          {crewProblem === 'order'
+            ? 'The finish was before the start.'
+            : crewProblem === 'missing'
+              ? 'Pick both a start and a finish.'
+              : crewProblem === 'crew'
+                ? 'Pick a crew.'
+                : crewProblem === 'too-long'
+                  ? 'That is more than a year of days. Check the finish.'
+                  : 'Something went wrong. Try again.'}
         </div>
       ) : null}
 
@@ -94,12 +148,19 @@ export default async function JobsPage({
       ) : (
         <div className="adm-jobcards">
           {jobs.map((job) => (
-            <JobCard
-              key={job.id}
-              job={job}
-              today={today}
-              crewName={job.crew_id ? (crewName.get(job.crew_id) ?? 'Crew assigned') : null}
-            />
+            <div key={job.id} id={`job-${job.id}`} className="adm-jobcard-wrap">
+              <JobCard job={job} today={today} crewName={crewLabel(job)} />
+              {job.status !== 'complete' ? (
+                <QuickCrew
+                  jobId={job.id}
+                  jobName={job.name}
+                  start={job.start_date}
+                  end={job.end_date}
+                  today={today}
+                  crews={activeCrews}
+                />
+              ) : null}
+            </div>
           ))}
         </div>
       )}

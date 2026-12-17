@@ -4,6 +4,7 @@ import { requireOffice } from '@/lib/admin/auth'
 import { jobDeleteCounts } from '@/lib/admin/job-delete'
 import { JOB_COLUMNS, type Crew, type Job } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
+import { readScope } from '@/lib/admin/job-scope'
 import JobForm, { type CrewOption } from '../../../_components/JobForm'
 import { updateJob } from '../../actions'
 import DeleteJob from '../DeleteJob'
@@ -38,6 +39,7 @@ export default async function EditJobPage({
     .filter((crew) => crew.active || crew.id === job.crew_id)
     .map(({ id, name }) => ({ id, name }))
   const deleteCounts = await jobDeleteCounts(supabase, job.id)
+  const { scope } = await readScope(supabase, job.id)
 
   return (
     <>
@@ -52,6 +54,7 @@ export default async function EditJobPage({
       </div>
 
       <JobForm
+        scope={scope}
         action={updateJob}
         job={job}
         crews={crews}

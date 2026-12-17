@@ -22,6 +22,7 @@ import CrewDaysRecap from './CrewDaysRecap'
 import DeleteJob from './DeleteJob'
 import JobDates from './JobDates'
 import JobNotes from './JobNotes'
+import { readScope } from '@/lib/admin/job-scope'
 
 type Search = Record<string, string | string[] | undefined>
 
@@ -70,6 +71,10 @@ export default async function JobDetailPage({
   const notesProblem = first(search.notes_error)
   // Set by Clear dates under the date pencil.
   const datesCleared = first(search.dates_cleared)
+  // Set when the scope did not save (most likely: the scope column has not
+  // been added to the database yet, see supabase/schema.sql).
+  const scopeProblem = first(search.scope_error)
+  const { scope } = await readScope(supabase, id)
 
   // RLS already limits the field to their own rows, so these queries are safe
   // to run for both roles without a role branch.
@@ -171,6 +176,13 @@ export default async function JobDetailPage({
           {scheduleProblem === 'too-long'
             ? 'That is more than a year of days — check the finish date.'
             : 'Put the crew on the schedule from the Crews page, or edit the job and save again.'}
+        </div>
+      ) : null}
+
+      {scopeProblem ? (
+        <div className="adm-note adm-note-warn adm-mb">
+          <strong>The scope did not save.</strong> The database needs a one-time update for
+          scope before it can keep it. Everything else on the job saved.
         </div>
       ) : null}
 
@@ -278,6 +290,12 @@ export default async function JobDetailPage({
               ) : (
                 ' · no day rate yet'
               )}
+            </dd>
+          </div>
+          <div id="scope">
+            <dt>Scope</dt>
+            <dd>
+              <JobNotes jobId={job.id} notes={scope} canEdit={profile.role === 'office'} field="scope" />
             </dd>
           </div>
           <div id="notes">

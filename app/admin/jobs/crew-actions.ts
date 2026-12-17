@@ -31,7 +31,13 @@ function text(formData: FormData, key: string) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-function back(jobId: string, query: Record<string, string>): never {
+/**
+ * Back to where the form was: the job page, or the job board's quick
+ * "Add a crew" on a job card (Dave, Dec 17: "on the job board, can we add a
+ * quick option to add a crew there").
+ */
+function back(jobId: string, query: Record<string, string>, board = false): never {
+  if (board) redirect(`/admin/jobs?${new URLSearchParams({ ...query, job: jobId })}#job-${jobId}`)
   redirect(`/admin/jobs/${jobId}?${new URLSearchParams(query)}#crew-days`)
 }
 
@@ -53,15 +59,19 @@ type Ctx = {
 }
 
 /** Checks the form and loads the job and crew. Redirects back on any problem. */
-async function read(formData: FormData, supabase: Awaited<ReturnType<typeof createClient>>): Promise<Ctx> {
+async function read(
+  formData: FormData,
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  board = false
+): Promise<Ctx> {
   const jobId = text(formData, 'job_id')
   if (!UUID.test(jobId)) redirect('/admin/jobs')
   const crewId = text(formData, 'crew_id')
   const from = text(formData, 'start')
   const to = text(formData, 'end')
-  if (!UUID.test(crewId)) back(jobId, { crew_error: 'crew' })
-  if (!isIsoDate(from) || !isIsoDate(to)) back(jobId, { crew_error: 'missing' })
-  if (to < from) back(jobId, { crew_error: 'order' })
+  if (!UUID.test(crewId)) back(jobId, { crew_error: 'crew' }, board)
+  if (!isIsoDate(from) || !isIsoDate(to)) back(jobId, { crew_error: 'missing' }, board)
+  if (to < from) back(jobId, { crew_error: 'order' }, board)
 
   const [{ data: job }, { data: crew }] = await Promise.all([
     supabase
@@ -72,11 +82,16 @@ async function read(formData: FormData, supabase: Awaited<ReturnType<typeof crea
     supabase.from('crews').select('name').eq('id', crewId).maybeSingle<{ name: string }>(),
   ])
   if (!job) redirect('/admin/jobs')
-  if (!crew) back(jobId, { crew_error: 'crew' })
+  if (!crew) back(jobId, { crew_error: 'crew' }, board)
   return { jobId, crewId, from, to, job, crewName: crew.name }
 }
 
-async function crewRows(supabase: Awaited<ReturnType<typeof createClient>>, jobId: string, crewId: string) {
+async function crewRows(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  jobId: string,
+  crewId: string,
+  board = false
+) {
   const { data, error } = await supabase
     .from('crew_events')
     .select('id, starts_on, ends_on')
@@ -85,7 +100,7 @@ async function crewRows(supabase: Awaited<ReturnType<typeof createClient>>, jobI
     .limit(2000)
   if (error) {
     console.error('[admin/jobs] crew read failed:', error.message)
-    back(jobId, { crew_error: 'save' })
+    back(jobId, { crew_error: 'save' }, board)
   }
   return (data ?? []) as CrewRow[]
 }
@@ -116,15 +131,16 @@ async function insertDays(
 export async function addCrewToJob(formData: FormData) {
   const profile = await requireOffice()
   const supabase = await createClient()
-  const ctx = await read(formData, supabase)
+  const board = text(formData, 'from') === 'board'
+  const ctx = await read(formData, supabase, board)
 
-  const rows = await crewRows(supabase, ctx.jobId, ctx.crewId)
+  const rows = await crewRows(supabase, ctx.jobId, ctx.crewId, board)
   const dates = daysToAdd(rows, ctx.from, ctx.to)
-  if (dates.length > MAX_SCHEDULED_DAYS) back(ctx.jobId, { crew_error: 'too-long' })
-  if (!(await insertDays(supabase, ctx, dates, profile.id))) back(ctx.jobId, { crew_error: 'save' })
+  if (dates.length > MAX_SCHEDULED_DAYS) back(ctx.jobId, { crew_error: 'too-long' }, board)
+  if (!(await insertDays(supabase, ctx, dates, profile.id))) back(ctx.jobId, { crew_error: 'save' }, board)
 
   refresh(ctx.jobId)
-  back(ctx.jobId, { crew_saved: ctx.crewName, added: String(dates.length) })
+  back(ctx.jobId, { crew_saved: ctx.crewName, added: String(dates.length) }, board)
 }
 
 export async function setCrewJobDates(formData: FormData) {

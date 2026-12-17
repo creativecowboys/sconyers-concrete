@@ -6,6 +6,7 @@ import { requireOffice } from '@/lib/admin/auth'
 import { type ScheduleKey } from '@/lib/admin/crew-schedule'
 import { planClearFrom, type CrewRow } from '@/lib/admin/crew-range'
 import { todayInGeorgia } from '@/lib/admin/format'
+import { writeScope } from '@/lib/admin/job-scope'
 import { syncCrewSchedule, type ScheduleOutcome } from '@/lib/admin/job-schedule-sync'
 import { dollarsToCents, parsePercent } from '@/lib/admin/money'
 import { JOB_STATUSES, JOB_TYPES, type JobStatus, type JobType } from '@/lib/admin/types'
@@ -64,14 +65,29 @@ function payload(formData: FormData) {
   }
 }
 
-function detailUrl(id: string, outcome: ScheduleOutcome) {
-  if (!outcome) return `/admin/jobs/${id}`
+function detailUrl(id: string, outcome: ScheduleOutcome, scopeFailed = false) {
   const query = new URLSearchParams(
-    'scheduled' in outcome
-      ? { scheduled: String(outcome.scheduled) }
-      : { schedule: outcome.schedule }
+    !outcome
+      ? {}
+      : 'scheduled' in outcome
+        ? { scheduled: String(outcome.scheduled) }
+        : { schedule: outcome.schedule }
   )
-  return `/admin/jobs/${id}?${query}`
+  if (scopeFailed) query.set('scope_error', 'save')
+  const q = query.toString()
+  return q ? `/admin/jobs/${id}?${q}` : `/admin/jobs/${id}`
+}
+
+/**
+ * Scope is saved on its own after the job, so a database that hasn't had the
+ * scope column added yet still saves the rest of the job. True = it failed
+ * with something typed in it.
+ */
+async function saveScope(supabase: Awaited<ReturnType<typeof createClient>>, id: string, formData: FormData) {
+  if (!formData.has('scope')) return false
+  const scope = nullable(formData, 'scope')
+  const ok = await writeScope(supabase, id, scope)
+  return !ok && scope !== null
 }
 
 export async function createJob(formData: FormData) {
@@ -93,12 +109,13 @@ export async function createJob(formData: FormData) {
   }
 
   const outcome = await syncCrewSchedule(supabase, { ...values, id: data.id }, profile.id, null)
+  const scopeFailed = await saveScope(supabase, data.id, formData)
 
   revalidatePath('/admin')
   revalidatePath('/admin/jobs')
   revalidatePath('/admin/crews')
   revalidatePath('/admin/schedule')
-  redirect(detailUrl(data.id, outcome))
+  redirect(detailUrl(data.id, outcome, scopeFailed))
 }
 
 export async function updateJob(formData: FormData) {
@@ -133,13 +150,14 @@ export async function updateJob(formData: FormData) {
     profile.id,
     previous ?? { crew_id: null, start_date: null, end_date: null }
   )
+  const scopeFailed = await saveScope(supabase, id, formData)
 
   revalidatePath('/admin')
   revalidatePath('/admin/jobs')
   revalidatePath(`/admin/jobs/${id}`)
   revalidatePath('/admin/crews')
   revalidatePath('/admin/schedule')
-  redirect(detailUrl(id, outcome))
+  redirect(detailUrl(id, outcome, scopeFailed))
 }
 
 /**
@@ -276,6 +294,19 @@ export async function updateJobNotes(formData: FormData) {
 
   revalidatePath(`/admin/jobs/${id}`)
   redirect(`/admin/jobs/${id}#notes`)
+}
+
+/** The pencil next to Scope on the job page. Scope only; nothing else moves. */
+export async function updateJobScope(formData: FormData) {
+  await requireOffice()
+  const id = text(formData, 'id')
+  if (!id) redirect('/admin/jobs')
+
+  const supabase = await createClient()
+  if (await saveScope(supabase, id, formData)) redirect(`/admin/jobs/${id}?scope_error=save#scope`)
+
+  revalidatePath(`/admin/jobs/${id}`)
+  redirect(`/admin/jobs/${id}#scope`)
 }
 
 /**
