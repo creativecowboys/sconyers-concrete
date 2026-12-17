@@ -23,6 +23,8 @@ import DeleteJob from './DeleteJob'
 import JobDates from './JobDates'
 import JobNotes from './JobNotes'
 import { readScope } from '@/lib/admin/job-scope'
+import { lastWorkDay } from '@/lib/admin/job-ranges'
+import { readRanges } from '@/lib/admin/job-ranges-server'
 
 type Search = Record<string, string | string[] | undefined>
 
@@ -75,6 +77,13 @@ export default async function JobDetailPage({
   // been added to the database yet, see supabase/schema.sql).
   const scopeProblem = first(search.scope_error)
   const { scope } = await readScope(supabase, id)
+  // More dates on the job (job_date_ranges, Dec 17).
+  const { byJob: moreDates } = await readRanges(supabase, [id])
+  const extras = moreDates.get(id) ?? []
+  const rangeAdded = first(search.range_added)
+  const rangeBooked = Number(first(search.range_booked))
+  const rangeRemoved = first(search.range_removed)
+  const rangeProblem = first(search.range_error)
 
   // RLS already limits the field to their own rows, so these queries are safe
   // to run for both roles without a role branch.
@@ -123,6 +132,11 @@ export default async function JobDetailPage({
     new Map(((crews ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name])),
     today
   )
+  // Crews on the job (booked days, plus the Crew line), for "Add more dates".
+  const crewCount = new Set([
+    ...((bookings ?? []) as { crew_id: string }[]).map((b) => b.crew_id),
+    ...(job.crew_id ? [job.crew_id] : []),
+  ]).size
 
   const location = [job.address, job.city, job.county && `${job.county} County`]
     .filter(Boolean)
@@ -201,6 +215,52 @@ export default async function JobDetailPage({
         </div>
       ) : null}
 
+      {rangeAdded ? (
+        <div className="adm-note adm-note-ok adm-mb">
+          <strong>Dates added.</strong>{' '}
+          {rangeBooked > 0
+            ? `The crews on this job are booked for ${rangeBooked} more crew-day${rangeBooked === 1 ? '' : 's'}.`
+            : 'No crew days were added.'}{' '}
+          The days in between stay off the calendar.
+        </div>
+      ) : null}
+      {rangeRemoved ? (
+        <div className="adm-note adm-note-ok adm-mb">
+          <strong>Dates removed.</strong> Crew days in them from today on came off; days already worked stay for billing.
+        </div>
+      ) : null}
+      {rangeProblem ? (
+        <div className="adm-note adm-note-warn adm-mb">
+          {rangeProblem === 'db' ? (
+            <>
+              <strong>The dates did not save.</strong> The database needs a one-time update before a job can have more
+              dates.
+            </>
+          ) : rangeProblem === 'book' ? (
+            <>
+              <strong>The dates were added, but the crews did not all get booked.</strong> Add them with Add another
+              crew below.
+            </>
+          ) : rangeProblem === 'trim' ? (
+            <>
+              <strong>The dates were removed, but some crew days in them did not come off.</strong> Remove them on the
+              Crews page.
+            </>
+          ) : (
+            <>
+              <strong>The dates did not save.</strong>{' '}
+              {rangeProblem === 'order'
+                ? 'The finish was before the start.'
+                : rangeProblem === 'missing'
+                  ? 'Pick a start date.'
+                  : rangeProblem === 'too-long'
+                    ? 'That is more than a year of days.'
+                    : 'Try again.'}
+            </>
+          )}
+        </div>
+      ) : null}
+
       {datesProblem ? (
         <div className="adm-note adm-note-warn adm-mb">
           <strong>The dates did not change.</strong>{' '}
@@ -254,11 +314,13 @@ export default async function JobDetailPage({
             <dd>
               <JobDates
                 // New dates after a save remount it, so the editor closes.
-                key={`${job.start_date}|${job.end_date}|${datesProblem ?? ''}`}
+                key={`${job.start_date}|${job.end_date}|${datesProblem ?? ''}|${extras.map((r) => r.id).join(',')}`}
                 jobId={job.id}
                 start={job.start_date}
                 end={job.end_date}
                 hasCrew={Boolean(job.crew_id)}
+                crewCount={crewCount}
+                extras={extras}
                 canEdit={profile.role === 'office'}
               />
             </dd>
@@ -349,7 +411,7 @@ export default async function JobDetailPage({
         canEdit={profile.role === 'office'}
         jobId={job.id}
         jobStart={job.start_date}
-        jobEnd={job.end_date}
+        jobEnd={lastWorkDay(job, extras)}
         crews={((crews ?? []) as { id: string; name: string }[]).slice().sort((a, b) => a.name.localeCompare(b.name))}
       />
 

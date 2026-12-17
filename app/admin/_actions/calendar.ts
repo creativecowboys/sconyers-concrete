@@ -7,6 +7,8 @@ import { MAX_SCHEDULED_DAYS, type ScheduleKey } from '@/lib/admin/crew-schedule'
 import { todayInGeorgia } from '@/lib/admin/format'
 import { syncCrewSchedule } from '@/lib/admin/job-schedule-sync'
 import { daysToAdd } from '@/lib/admin/crew-range'
+import { skipBreaks } from '@/lib/admin/job-ranges'
+import { loadSpans } from '@/lib/admin/job-ranges-server'
 import { spanDates } from '@/lib/admin/span'
 import type { JobStatus } from '@/lib/admin/types'
 import { isIsoDate } from '@/lib/admin/week'
@@ -77,9 +79,15 @@ export async function scheduleFromCalendar(formData: FormData) {
 
     const { data: job } = await supabase
       .from('jobs')
-      .select('name, address, city')
+      .select('name, address, city, start_date, end_date')
       .eq('id', jobId)
-      .maybeSingle<{ name: string; address: string | null; city: string | null }>()
+      .maybeSingle<{
+        name: string
+        address: string | null
+        city: string | null
+        start_date: string | null
+        end_date: string | null
+      }>()
     if (!job) back({ sched_error: 'job' })
     const title = job.name
     const location = [job.address, job.city].filter(Boolean).join(', ') || null
@@ -96,7 +104,12 @@ export async function scheduleFromCalendar(formData: FormData) {
       console.error('[admin/calendar] crew read failed:', readError.message)
       back({ sched_error: 'save' })
     }
-    const dates = daysToAdd((existing ?? []) as { starts_on: string; ends_on: string | null }[], start, end)
+    // Break days between the job's stretches of work are skipped (Dec 17).
+    const spans = await loadSpans(supabase, { id: jobId, start_date: job.start_date, end_date: job.end_date })
+    const dates = skipBreaks(
+      daysToAdd((existing ?? []) as { starts_on: string; ends_on: string | null }[], start, end),
+      spans
+    )
     if (dates.length > MAX_SCHEDULED_DAYS) back({ sched_error: 'too-long' })
     if (dates.length === 0) {
       refresh()

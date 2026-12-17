@@ -86,3 +86,8 @@ test('a crew whose job had no dates yet gets every day once dates are set', () =
   const plan = planCrewSync(job('c1', null, null), job('c1', '2026-12-14', '2026-12-18'), today)!
   assert.equal(plan.dates.length, 5)
 })
+
+test('a new job with a start and no finish books its crew for one day', () => {
+  const plan = planCrewSync(null, { crew_id: 'c', start_date: '2026-12-16', end_date: null }, '2026-12-17')
+  assert.deepEqual(plan?.dates, ['2026-12-16'])
+})

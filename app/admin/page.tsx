@@ -14,6 +14,8 @@ import CalendarScheduler, { type SchedCrew, type SchedJob } from './_components/
 import { buildItems, gridDays, type CalBooking, type CalEvent, type CalItem, type CalJob } from '@/lib/admin/calendar'
 import { addDays } from '@/lib/admin/week'
 import { rainDaysFor, rainIndex, type RainRow } from '@/lib/admin/rain'
+import { jobSpans } from '@/lib/admin/job-ranges'
+import { readRanges } from '@/lib/admin/job-ranges-server'
 
 type Search = Record<string, string | string[] | undefined>
 
@@ -220,10 +222,17 @@ async function loadCalendar(
     supabase.from('rain_days').select('day, job_id').gte('day', first).lte('day', last).limit(3000),
   ])
   if (rainResult.error) console.error('[admin] rain days read failed:', rainResult.error.message)
+  // Extra stretches of work (Dave, Dec 17), so a job back after a break shows
+  // again on its new dates.
+  const { byJob: extras } = await readRanges(supabase, ((jobRows ?? []) as CalJob[]).map((j) => j.id))
+  const calJobs: CalJob[] = ((jobRows ?? []) as CalJob[]).map((job) => {
+    const more = extras.get(job.id)
+    return more?.length ? { ...job, spans: jobSpans(job, more) } : job
+  })
   const rain = rainIndex((rainResult.error ? [] : rainResult.data ?? []) as RainRow[])
   // Bookings past the grid on these jobs, only to tell where each crew's run
   // ends, so the calendar can say "(2 days over)" / "(1 day under)".
-  const jobIds = ((jobRows ?? []) as CalJob[]).filter((j) => j.end_date).map((j) => j.id)
+  const jobIds = calJobs.filter((j) => j.start_date || j.end_date || j.spans?.length).map((j) => j.id)
   const { data: laterRows } = jobIds.length
     ? await supabase
         .from('crew_events')
@@ -257,7 +266,7 @@ async function loadCalendar(
     starts_on: row.starts_on,
     ends_on: row.ends_on,
   }))
-  const items = buildItems(days, (jobRows ?? []) as CalJob[], events, (laterRows ?? []) as CalBooking[])
+  const items = buildItems(days, calJobs, events, (laterRows ?? []) as CalBooking[])
   for (const item of items) {
     if (item.kind !== 'job' || !item.jobId) continue
     const hits = rainDaysFor(rain, item.jobId, days.slice(item.from, item.to + 1))
@@ -279,7 +288,19 @@ async function loadPicker(
       .order('name')
       .limit(300),
   ])
-  return { crews: (crews ?? []) as SchedCrew[], jobs: (jobs ?? []) as SchedJob[] }
+  // Jobs with more dates (job_date_ranges): crews default to the last day of
+  // work, and booking leaves the breaks off.
+  const list = (jobs ?? []) as SchedJob[]
+  const { byJob } = await readRanges(supabase, list.map((j) => j.id))
+  return {
+    crews: (crews ?? []) as SchedCrew[],
+    jobs: list.map((job) => {
+      const more = byJob.get(job.id)
+      if (!more?.length) return job
+      const spans = jobSpans(job, more)
+      return { ...job, last_day: spans.reduce((m, s) => (s.end > m ? s.end : m), spans[0].end), has_breaks: spans.length > 1 }
+    }),
+  }
 }
 
 const SCHED_ERRORS: Record<string, string> = {

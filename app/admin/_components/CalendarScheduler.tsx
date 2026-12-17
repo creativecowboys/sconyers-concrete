@@ -13,6 +13,17 @@ export type SchedJob = {
   start_date: string | null
   end_date: string | null
   crew_id: string | null
+  /** last day of work across every stretch, when the job has more dates */
+  last_day?: string | null
+  /** the job has more than one stretch of work */
+  has_breaks?: boolean
+}
+
+/** The finish a crew defaults to: the last day of work, or the start alone. */
+function workEnd(job: SchedJob): string | null {
+  if (!job.start_date) return null
+  if (job.last_day && job.last_day >= job.start_date) return job.last_day
+  return job.end_date && job.end_date >= job.start_date ? job.end_date : job.start_date
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -74,9 +85,10 @@ export default function CalendarScheduler({
   function pickCrewJob(id: string) {
     setJobId(id)
     const job = jobs.find((j) => j.id === id)
-    if (job?.start_date && job.end_date && job.end_date >= job.start_date) {
+    const finish = job ? workEnd(job) : null
+    if (job?.start_date && finish) {
       setStart(job.start_date)
-      setEnd(job.end_date)
+      setEnd(finish)
       setDays(0)
     }
   }
@@ -236,10 +248,10 @@ export default function CalendarScheduler({
                 </select>
                 {jobs.length === 0 ? (
                   <span className="adm-field-hint">No open jobs yet. Use Schedule a job to start one.</span>
-                ) : pickedJob?.start_date && pickedJob.end_date ? (
+                ) : pickedJob?.start_date ? (
                   <span className="adm-field-hint">
-                    Set to the job&apos;s dates, {pretty(pickedJob.start_date)} – {pretty(pickedJob.end_date)}, past days
-                    included. Change them below if this crew only does part.
+                    Set to the job&apos;s dates, {pretty(pickedJob.start_date)} – {pretty(workEnd(pickedJob) ?? pickedJob.start_date)}, past days
+                    included{pickedJob.has_breaks ? ', with the breaks between its dates left off' : ''}. Change them below if this crew only does part.
                   </span>
                 ) : null}
               </label>
@@ -255,9 +267,9 @@ export default function CalendarScheduler({
                     <option key={j.id} value={j.id}>{j.name}</option>
                   ))}
                 </select>
-                {pickedJob?.start_date && pickedJob.end_date ? (
+                {pickedJob?.start_date ? (
                   <span className="adm-field-hint">
-                    Now {pretty(pickedJob.start_date)} – {pretty(pickedJob.end_date)}. Saving moves it to the dates below.
+                    Now {pretty(pickedJob.start_date)} – {pretty(pickedJob.end_date ?? pickedJob.start_date)}. Saving moves it to the dates below.
                   </span>
                 ) : null}
               </label>

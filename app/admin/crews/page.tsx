@@ -5,6 +5,8 @@ import type { Crew } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
 import { isIsoDate } from '@/lib/admin/week'
 import { boardRuns } from '@/lib/admin/crew-runs'
+import { lastWorkDay } from '@/lib/admin/job-ranges'
+import { readRanges } from '@/lib/admin/job-ranges-server'
 import CrewHeader from './CrewHeader'
 import JobAndDates, { type DatedJob } from './JobAndDates'
 import CopyField from '../_components/CopyField'
@@ -97,6 +99,17 @@ export default async function CrewsPage({
     supabase.from('profiles').select('email, full_name, active').eq('role', 'field').limit(500),
   ])
 
+  // Jobs with more dates (job_date_ranges, Dec 17): a crew defaults to the
+  // last day of work.
+  const { byJob: moreDates } = await readRanges(
+    supabase,
+    ((jobs ?? []) as DatedJob[]).map((j) => j.id)
+  )
+  const datedJobs = ((jobs ?? []) as DatedJob[]).map((job) => {
+    const more = moreDates.get(job.id)
+    return more?.length ? { ...job, last_day: lastWorkDay(job, more) } : job
+  })
+
   // Crew logins: everyone on the allowlist as field, plus any field login
   // still switched on without an allowlist row, so nobody is left out.
   const profileByEmail = new Map(
@@ -187,7 +200,7 @@ export default async function CrewsPage({
           <input type="text" name="title" required placeholder="Tanner outparcel — pour truck court" />
         </label>
 
-        <JobAndDates jobs={(jobs ?? []) as DatedJob[]} prefillDay={prefillDay ?? ''} />
+        <JobAndDates jobs={datedJobs} prefillDay={prefillDay ?? ''} />
 
         <div className="adm-grid adm-grid-2">
           <label className="adm-field" style={{ marginBottom: 0 }}>

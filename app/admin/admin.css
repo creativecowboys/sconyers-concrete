@@ -1699,3 +1699,30 @@ a.adm-row:hover {
 .adm-cal-day-rain { background: rgba(217, 48, 37, 0.07); }
 .adm-cal-rain-tag { display: inline-block; vertical-align: middle; margin-left: 0.25rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #d93025; line-height: 1; }
 .adm-cal-key-rain { background: #d93025; }
+
+/* More dates on a job (Dec 17): the extra stretches under DATES, and
+   "+ Add more dates". */
+.adm-dates-more {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.adm-dates-more li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.adm-dates-more-remove { margin: 0; }
+.adm-dates-add { margin-top: 0.6rem; }
+.adm-dates-add > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--adm-accent);
+  list-style: none;
+}
+.adm-dates-add > summary::-webkit-details-marker { display: none; }
+.adm-dates-add[open] > summary { margin-bottom: 0.6rem; }
+.adm-dates-add .adm-check { margin: 0.5rem 0; }

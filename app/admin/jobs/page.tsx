@@ -5,6 +5,8 @@ import { todayInGeorgia } from '@/lib/admin/format'
 import { JOB_COLUMNS, type Job } from '@/lib/admin/types'
 import JobCard from '../_components/JobCard'
 import QuickCrew from './QuickCrew'
+import { lastWorkDay } from '@/lib/admin/job-ranges'
+import { readRanges } from '@/lib/admin/job-ranges-server'
 import { createClient } from '@/lib/supabase/server'
 
 type Search = Record<string, string | string[] | undefined>
@@ -43,6 +45,8 @@ export default async function JobsPage({
   ])
   const jobs = (data ?? []) as Job[]
   const today = todayInGeorgia()
+  // Extra stretches of dates (job_date_ranges, Dec 17).
+  const { byJob: moreDates } = await readRanges(supabase, jobs.map((j) => j.id))
   const crewName = new Map((crewRows ?? []).map((crew) => [crew.id, crew.name as string]))
   const activeCrews = ((crewRows ?? []) as { id: string; name: string; active: boolean }[])
     .filter((crew) => crew.active)
@@ -149,13 +153,19 @@ export default async function JobsPage({
         <div className="adm-jobcards">
           {jobs.map((job) => (
             <div key={job.id} id={`job-${job.id}`} className="adm-jobcard-wrap">
-              <JobCard job={job} today={today} crewName={crewLabel(job)} />
+              <JobCard
+                job={job}
+                today={today}
+                crewName={crewLabel(job)}
+                lastDay={lastWorkDay(job, moreDates.get(job.id) ?? [])}
+                moreRanges={moreDates.get(job.id)?.length ?? 0}
+              />
               {job.status !== 'complete' ? (
                 <QuickCrew
                   jobId={job.id}
                   jobName={job.name}
                   start={job.start_date}
-                  end={job.end_date}
+                  end={lastWorkDay(job, moreDates.get(job.id) ?? [])}
                   today={today}
                   crews={activeCrews}
                 />

@@ -17,15 +17,16 @@ function dayNum(iso: string) {
  * Where the job sits in time, for the strip at the bottom of the card:
  * a fill for how far through its dates today is, and a plain-words line.
  */
-function timeline(job: Job, today: string) {
-  if (!job.start_date || !job.end_date) {
-    return { share: null, text: job.start_date ? `Starts ${short(job.start_date)} · no finish set` : 'No dates set yet' }
-  }
+function timeline(job: Job, today: string, finish: string | null, more: number) {
+  if (!job.start_date || !finish) return { share: null, text: 'No dates set yet' }
   const s = dayNum(job.start_date)
-  const e = dayNum(job.end_date)
+  const e = dayNum(finish)
   const t = dayNum(today)
   const total = e - s + 1
-  const range = `${short(job.start_date)} – ${short(job.end_date)}`
+  // A start with no finish is a one-day job (Dave, Dec 17).
+  const range =
+    (finish === job.start_date ? short(job.start_date) : `${short(job.start_date)} – ${short(finish)}`) +
+    (more > 0 ? ` (+${more} more ${more === 1 ? 'stretch' : 'stretches'} of dates)` : '')
   if (t < s) {
     const n = s - t
     return { share: 0, text: `${range} · starts ${n === 1 ? 'tomorrow' : `in ${n} days`}` }
@@ -39,10 +40,26 @@ function timeline(job: Job, today: string) {
  * look nice"). The colour down the left side is the status, so a page of them
  * sorts itself by eye.
  */
-export default function JobCard({ job, crewName, today }: { job: Job; crewName: string | null; today: string }) {
+export default function JobCard({
+  job,
+  crewName,
+  today,
+  lastDay = null,
+  moreRanges = 0,
+}: {
+  job: Job
+  crewName: string | null
+  today: string
+  /** last day of work across every stretch (job_date_ranges), if more than the job's own */
+  lastDay?: string | null
+  /** how many extra stretches of dates the job has */
+  moreRanges?: number
+}) {
   const place = [job.city, job.county && `${job.county} County`].filter(Boolean).join(', ')
-  const time = timeline(job, today)
-  const late = job.status !== 'complete' && job.end_date !== null && job.end_date < today
+  const own = job.start_date ? (job.end_date && job.end_date >= job.start_date ? job.end_date : job.start_date) : null
+  const finish = own && lastDay && lastDay > own ? lastDay : own
+  const time = timeline(job, today, finish, moreRanges)
+  const late = job.status !== 'complete' && finish !== null && finish < today
 
   return (
     <Link href={`/admin/jobs/${job.id}`} className={`adm-jobcard adm-jobcard-${job.status}`}>

@@ -10,6 +10,18 @@ export type CalJob = {
   name: string
   start_date: string | null
   end_date: string | null
+  /** Every stretch of work on the job, when it has more than its own start /
+   *  finish (Dave, Dec 17: "add more days like if they took a break"). Left
+   *  out = just the job's own dates. */
+  spans?: { start: string; end: string }[]
+}
+
+/** The job's stretches of work. A start with no finish is one day (Dec 17). */
+function spansOf(job: CalJob): { start: string; end: string }[] {
+  if (job.spans?.length) return job.spans
+  const start = job.start_date ?? job.end_date
+  if (!start) return []
+  return [{ start, end: job.end_date && job.end_date >= start ? job.end_date : start }]
 }
 
 export type CalEvent = {
@@ -116,12 +128,22 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[], l
   const index = new Map(days.map((d, i) => [d, i]))
   const items: CalItem[] = []
 
+  // job id → the last day of work, across all its stretches
+  const jobEnd = new Map<string, string>()
+  // job id → key of the bar for its last stretch (days over / under go there)
+  const lastBar = new Map<string, string>()
   for (const job of jobs) {
-    if (!job.start_date || !job.end_date) continue
-    if (job.start_date > last || job.end_date < first) continue
-    const from = index.get(job.start_date < first ? first : job.start_date)!
-    const to = index.get(job.end_date > last ? last : job.end_date)!
-    items.push({ key: `job-${job.id}`, kind: 'job', group: job.id, colorKey: job.id, label: job.name, jobId: job.id, from, to, clipStart: job.start_date < first, clipEnd: job.end_date > last, start: job.start_date, end: job.end_date })
+    const spans = spansOf(job)
+    spans.forEach((span, n) => {
+      if (span.end > (jobEnd.get(job.id) ?? '')) {
+        jobEnd.set(job.id, span.end)
+        lastBar.set(job.id, n === 0 ? `job-${job.id}` : `job-${job.id}-${n}`)
+      }
+      if (span.start > last || span.end < first) return
+      const from = index.get(span.start < first ? first : span.start)!
+      const to = index.get(span.end > last ? last : span.end)!
+      items.push({ key: n === 0 ? `job-${job.id}` : `job-${job.id}-${n}`, kind: 'job', group: job.id, colorKey: job.id, label: job.name, jobId: job.id, from, to, clipStart: span.start < first, clipEnd: span.end > last, start: span.start, end: span.end })
+    })
   }
 
   // crew + (job or title) → booked day indexes
@@ -144,7 +166,6 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[], l
     const end = ev.ends_on && ev.ends_on >= ev.starts_on ? ev.ends_on : ev.starts_on
     if (end > (crewEnd.get(key) ?? '')) crewEnd.set(key, end)
   }
-  const jobEnd = new Map(jobs.filter((j) => j.start_date && j.end_date).map((j) => [j.id, j.end_date!]))
 
   // The job's own over / under, next to its name (Dave, Dec 17: "on the name
   // of the job on the calendar view, i need the days the job that went over
@@ -156,6 +177,8 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[], l
   }
   for (const item of items) {
     if (item.kind !== 'job' || !item.jobId) continue
+    // With more than one stretch, only the last one carries the over / under.
+    if (lastBar.get(item.jobId) !== item.key) continue
     const finish = jobEnd.get(item.jobId)
     const last = lastCrewDay.get(item.jobId)
     const offBy = finish && last ? crewOffBy(last, finish) : null

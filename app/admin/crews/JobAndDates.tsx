@@ -2,7 +2,21 @@
 
 import { useState } from 'react'
 
-export type DatedJob = { id: string; name: string; start_date: string | null; end_date: string | null }
+export type DatedJob = {
+  id: string
+  name: string
+  start_date: string | null
+  end_date: string | null
+  /** last day of work across every stretch, when the job has more dates */
+  last_day?: string | null
+}
+
+/** The finish a crew defaults to: the last day of work, or the start alone. */
+function workEnd(job: DatedJob): string | null {
+  if (!job.start_date) return null
+  if (job.last_day && job.last_day >= job.start_date) return job.last_day
+  return job.end_date && job.end_date >= job.start_date ? job.end_date : job.start_date
+}
 
 /**
  * Job, start and end on the Crews page's "Put a crew on a job" form. Picking a
@@ -19,9 +33,10 @@ export default function JobAndDates({ jobs, prefillDay }: { jobs: DatedJob[]; pr
   function pick(id: string) {
     setJobId(id)
     const job = jobs.find((j) => j.id === id)
-    if (job?.start_date && job.end_date && job.end_date >= job.start_date) {
+    const finish = job ? workEnd(job) : null
+    if (job?.start_date && finish) {
       setStart(job.start_date)
-      setEnd(job.end_date)
+      setEnd(finish)
     }
   }
 
@@ -42,7 +57,7 @@ export default function JobAndDates({ jobs, prefillDay }: { jobs: DatedJob[]; pr
             </option>
           ))}
         </select>
-        {picked?.start_date && picked.end_date ? (
+        {picked?.start_date ? (
           <span className="adm-field-hint">
             Dates set to the job&apos;s own, past days included. Change them if this crew only does part.
           </span>

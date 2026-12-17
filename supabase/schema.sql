@@ -518,6 +518,20 @@ create table if not exists public.rain_days (
 create unique index if not exists rain_days_day_job_idx
   on public.rain_days (day, coalesce(job_id, '00000000-0000-0000-0000-000000000000'::uuid));
 
+-- More dates on a job (Dave, Dec 17: "the option to add more days like if they
+-- took a break for a couple weeks. Then come back to the job. then the ability
+-- to keep adding dates"). The job's own start / finish is its first stretch of
+-- work; each row here is one more stretch. ends_on null = one day.
+create table if not exists public.job_date_ranges (
+  id          uuid primary key default gen_random_uuid(),
+  job_id      uuid not null references public.jobs (id) on delete cascade,
+  starts_on   date not null,
+  ends_on     date,
+  created_by  uuid references public.profiles (id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists job_date_ranges_job_idx on public.job_date_ranges (job_id, starts_on);
+
 drop trigger if exists crew_events_touch_updated_at on public.crew_events;
 create trigger crew_events_touch_updated_at
   before update on public.crew_events
@@ -656,6 +670,7 @@ alter table public.change_order_media enable row level security;
 alter table public.crews             enable row level security;
 alter table public.crew_events       enable row level security;
 alter table public.rain_days         enable row level security;
+alter table public.job_date_ranges   enable row level security;
 
 -- admin_invites: office only. (Everyone else goes through is_allowed_email().)
 drop policy if exists admin_invites_office_all on public.admin_invites;
@@ -766,6 +781,14 @@ create policy rain_days_staff_read on public.rain_days
 
 drop policy if exists rain_days_office_write on public.rain_days;
 create policy rain_days_office_write on public.rain_days
+  for all to authenticated using (public.is_office()) with check (public.is_office());
+
+drop policy if exists job_date_ranges_staff_read on public.job_date_ranges;
+create policy job_date_ranges_staff_read on public.job_date_ranges
+  for select to authenticated using (public.is_staff());
+
+drop policy if exists job_date_ranges_office_write on public.job_date_ranges;
+create policy job_date_ranges_office_write on public.job_date_ranges
   for all to authenticated using (public.is_office()) with check (public.is_office());
 
 -- ---------------------------------------------------------------------------

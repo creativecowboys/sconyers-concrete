@@ -3,8 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireOffice } from '@/lib/admin/auth'
-import { type ScheduleKey } from '@/lib/admin/crew-schedule'
-import { planClearFrom, type CrewRow } from '@/lib/admin/crew-range'
+import { MAX_SCHEDULED_DAYS, type ScheduleKey } from '@/lib/admin/crew-schedule'
+import { daysToAdd, everyDay, planClearFrom, type CrewRow } from '@/lib/admin/crew-range'
+import { jobSpans } from '@/lib/admin/job-ranges'
+import { noTable, readRanges } from '@/lib/admin/job-ranges-server'
 import { todayInGeorgia } from '@/lib/admin/format'
 import { writeScope } from '@/lib/admin/job-scope'
 import { syncCrewSchedule, type ScheduleOutcome } from '@/lib/admin/job-schedule-sync'
@@ -246,6 +248,10 @@ export async function clearJobDates(formData: FormData) {
     console.error('[admin/jobs] clear dates failed:', error.message)
     redirect(`/admin/jobs/${id}?dates_error=save`)
   }
+  // Extra stretches of work go too, or the job would stay on the calendar.
+  // (No table yet = nothing to clear.)
+  const { error: rangeError } = await supabase.from('job_date_ranges').delete().eq('job_id', id)
+  if (rangeError && !noTable(rangeError.code)) console.error('[admin/jobs] clear ranges failed:', rangeError.message)
 
   let failed = false
   for (let i = 0; i < plan.deleteIds.length; i += 200) {
@@ -482,4 +488,156 @@ export async function saveSov(_prev: SaveSovState, formData: FormData): Promise<
   revalidatePath('/admin')
   revalidatePath(`/admin/jobs/${jobId}`)
   return { ok: true, attempt }
+}
+
+function refreshJob(id: string) {
+  revalidatePath('/admin')
+  revalidatePath('/admin/jobs')
+  revalidatePath(`/admin/jobs/${id}`)
+  revalidatePath('/admin/crews')
+  revalidatePath('/admin/schedule')
+}
+
+/**
+ * "+ Add more dates" under the job's dates (Dave, Dec 17: "we need the option
+ * to add more days like if they took a break for a couple weeks. Then come
+ * back to the job. then the ability to keep adding dates"). Adds one more
+ * stretch of work. With "book the crews" ticked, every crew already on the
+ * job is booked on those days too (days they already have are skipped).
+ * A finish left empty = one day. Office only.
+ */
+export async function addJobRange(formData: FormData) {
+  const profile = await requireOffice()
+  const id = text(formData, 'id')
+  if (!/^[0-9a-f-]{36}$/i.test(id)) redirect('/admin/jobs')
+  const start = text(formData, 'start')
+  const end = text(formData, 'end') || start
+  if (!isIsoDate(start) || !isIsoDate(end)) redirect(`/admin/jobs/${id}?range_error=missing#dates`)
+  if (end < start) redirect(`/admin/jobs/${id}?range_error=order#dates`)
+  const dates = everyDay(start, end)
+  if (dates.length > MAX_SCHEDULED_DAYS) redirect(`/admin/jobs/${id}?range_error=too-long#dates`)
+
+  const supabase = await createClient()
+  const { data: job } = await supabase
+    .from('jobs')
+    .select('name, address, city, crew_id')
+    .eq('id', id)
+    .maybeSingle<{ name: string; address: string | null; city: string | null; crew_id: string | null }>()
+  if (!job) redirect('/admin/jobs')
+
+  const { error } = await supabase
+    .from('job_date_ranges')
+    .insert({ job_id: id, starts_on: start, ends_on: end, created_by: profile.id })
+  if (error) {
+    console.error('[admin/jobs] add date range failed:', error.message)
+    redirect(`/admin/jobs/${id}?range_error=${noTable(error.code) ? 'db' : 'save'}#dates`)
+  }
+
+  let booked = 0
+  let bookFailed = false
+  if (formData.get('book_crews') === 'on') {
+    const { data: rows, error: readError } = await supabase
+      .from('crew_events')
+      .select('crew_id, starts_on, ends_on')
+      .eq('job_id', id)
+      .limit(5000)
+    if (readError) {
+      console.error('[admin/jobs] range crew read failed:', readError.message)
+      bookFailed = true
+    } else {
+      const byCrew = new Map<string, { starts_on: string; ends_on: string | null }[]>()
+      if (job.crew_id) byCrew.set(job.crew_id, [])
+      for (const row of (rows ?? []) as { crew_id: string; starts_on: string; ends_on: string | null }[]) {
+        const list = byCrew.get(row.crew_id) ?? []
+        list.push(row)
+        byCrew.set(row.crew_id, list)
+      }
+      const title = job.name
+      const location = [job.address, job.city].filter(Boolean).join(', ') || null
+      const insert = [...byCrew].flatMap(([crewId, list]) =>
+        daysToAdd(list, start, end).map((day) => ({
+          crew_id: crewId,
+          job_id: id,
+          title,
+          location,
+          starts_on: day,
+          ends_on: null,
+          created_by: profile.id,
+        }))
+      )
+      for (let i = 0; i < insert.length; i += 500) {
+        const { error: bookError } = await supabase.from('crew_events').insert(insert.slice(i, i + 500))
+        if (bookError) {
+          console.error('[admin/jobs] range crew booking failed:', bookError.message)
+          bookFailed = true
+          break
+        }
+        booked += insert.slice(i, i + 500).length
+      }
+    }
+  }
+
+  refreshJob(id)
+  const query = new URLSearchParams({ range_added: `${start}_${end}`, range_booked: String(booked) })
+  if (bookFailed) query.set('range_error', 'book')
+  redirect(`/admin/jobs/${id}?${query}#dates`)
+}
+
+/**
+ * The x beside an extra stretch of work. The stretch goes, and crew days in
+ * it from today on come off too, unless another stretch still covers that
+ * day. Days already worked stay for billing. Asks first. Office only.
+ */
+export async function removeJobRange(formData: FormData) {
+  await requireOffice()
+  const id = text(formData, 'id')
+  const rangeId = text(formData, 'range_id')
+  if (!/^[0-9a-f-]{36}$/i.test(id)) redirect('/admin/jobs')
+  if (!/^[0-9a-f-]{36}$/i.test(rangeId)) redirect(`/admin/jobs/${id}#dates`)
+
+  const supabase = await createClient()
+  const { data: range } = await supabase
+    .from('job_date_ranges')
+    .select('id, starts_on, ends_on')
+    .eq('id', rangeId)
+    .eq('job_id', id)
+    .maybeSingle<{ id: string; starts_on: string; ends_on: string | null }>()
+  if (!range) redirect(`/admin/jobs/${id}#dates`)
+
+  const { error } = await supabase.from('job_date_ranges').delete().eq('id', rangeId).eq('job_id', id)
+  if (error) {
+    console.error('[admin/jobs] remove date range failed:', error.message)
+    redirect(`/admin/jobs/${id}?range_error=save#dates`)
+  }
+
+  // Days still covered by the job's own dates or another stretch stay booked.
+  const { data: job } = await supabase.from('jobs').select('start_date, end_date').eq('id', id).maybeSingle<{
+    start_date: string | null
+    end_date: string | null
+  }>()
+  const { byJob } = await readRanges(supabase, [id])
+  const still = new Set(jobSpans(job ?? { start_date: null, end_date: null }, byJob.get(id) ?? []).flatMap((s) => everyDay(s.start, s.end)))
+  const today = todayInGeorgia()
+  const from = range.starts_on > today ? range.starts_on : today
+  const to = range.ends_on && range.ends_on >= range.starts_on ? range.ends_on : range.starts_on
+  let failed = false
+  if (from <= to) {
+    const drop = everyDay(from, to).filter((d) => !still.has(d))
+    if (drop.length) {
+      // Single-day bookings on those days; older multi-day rows are left alone.
+      const { error: delError } = await supabase
+        .from('crew_events')
+        .delete()
+        .eq('job_id', id)
+        .is('ends_on', null)
+        .in('starts_on', drop)
+      if (delError) {
+        console.error('[admin/jobs] range crew days removal failed:', delError.message)
+        failed = true
+      }
+    }
+  }
+
+  refreshJob(id)
+  redirect(`/admin/jobs/${id}?${failed ? 'range_error=trim' : 'range_removed=1'}#dates`)
 }

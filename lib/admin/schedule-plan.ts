@@ -85,9 +85,11 @@ export function planCrewSync(
 
   const clearCrewId = previous?.crew_id ?? null
   const crewId = next.crew_id ?? null
-  if (!crewId || !next.start_date || !next.end_date) return { clearCrewId, crewId, dates: [] }
+  if (!crewId || !next.start_date) return { clearCrewId, crewId, dates: [] }
 
-  let dates = daysBetween(next.start_date, next.end_date)
+  // A start with no finish is a one-day job (Dave, Dec 17).
+  const end = next.end_date && next.end_date >= next.start_date ? next.end_date : next.start_date
+  let dates = daysBetween(next.start_date, end)
   if (previous && clearCrewId) {
     // Swapped crew: today on. Same crew: today on, plus days before the old
     // start (all of them when the job had no dates before).

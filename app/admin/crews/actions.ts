@@ -4,6 +4,9 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireOffice } from '@/lib/admin/auth'
 import { createClient } from '@/lib/supabase/server'
+import { everyDay } from '@/lib/admin/crew-range'
+import { skipBreaks } from '@/lib/admin/job-ranges'
+import { loadSpans } from '@/lib/admin/job-ranges-server'
 import { isIsoDate } from '@/lib/admin/week'
 
 function text(formData: FormData, key: string) {
@@ -64,10 +67,14 @@ export async function createCrewEvent(formData: FormData) {
   const endTime = text(formData, 'end_time')
 
   const supabase = await createClient()
-  const { data: job } = await supabase.from('jobs').select('id').eq('id', jobId).maybeSingle()
+  const { data: job } = await supabase
+    .from('jobs')
+    .select('id, start_date, end_date')
+    .eq('id', jobId)
+    .maybeSingle<{ id: string; start_date: string | null; end_date: string | null }>()
   if (!job) redirect('/admin/crews?error=job')
 
-  const { error } = await supabase.from('crew_events').insert({
+  const row = {
     crew_id: crewId,
     job_id: jobId,
     title,
@@ -78,7 +85,17 @@ export async function createCrewEvent(formData: FormData) {
     start_time: startTime || null,
     end_time: endTime || null,
     created_by: profile.id,
-  })
+  }
+  // Across a break between the job's stretches of work (Dec 17), book the
+  // days one by one and leave the break days out.
+  let rows = [row]
+  if (endsOn && endsOn > startsOn) {
+    const spans = await loadSpans(supabase, job)
+    const all = everyDay(startsOn, endsOn)
+    const kept = skipBreaks(all, spans)
+    if (kept.length < all.length) rows = kept.map((day) => ({ ...row, starts_on: day, ends_on: null }))
+  }
+  const { error } = rows.length ? await supabase.from('crew_events').insert(rows) : { error: null }
 
   if (error) {
     console.error('[admin/crews] create event failed:', error.message)

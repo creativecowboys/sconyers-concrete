@@ -120,3 +120,25 @@ test('the job bar carries its own over/under: where its last crew finishes', () 
   assert.equal(jobOf(buildItems(days, [garage], [gev('c3', '2026-12-24', '2026-12-28')])), undefined)
   assert.equal(jobOf(buildItems(days, [garage], [])), undefined)
 })
+
+test('a job with a start and no finish is one day on the calendar', () => {
+  const items = buildItems(days, [{ ...job, end_date: null }], [])
+  const bars = items.filter((i) => i.kind === 'job')
+  assert.equal(bars.length, 1)
+  assert.equal(days[bars[0].from], job.start_date)
+  assert.equal(days[bars[0].to], job.start_date)
+})
+
+test('a job with more dates gets a bar for each stretch, over/under from the last day', () => {
+  const spans = [
+    { start: '2026-12-14', end: '2026-12-15' },
+    { start: '2026-12-18', end: '2026-12-19' },
+  ]
+  const items = buildItems(days, [{ ...job, start_date: '2026-12-14', end_date: '2026-12-15', spans }], [
+    ev('1', 'a', '2026-12-18', '2026-12-19'),
+  ])
+  const bars = items.filter((i) => i.kind === 'job').map((i) => [days[i.from], days[i.to]])
+  assert.deepEqual(bars, [['2026-12-14', '2026-12-15'], ['2026-12-18', '2026-12-19']])
+  // The crew finishes on the job's last day: not over.
+  assert.equal(items.find((i) => i.kind === 'crew')?.offBy, undefined)
+})

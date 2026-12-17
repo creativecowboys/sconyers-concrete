@@ -5,7 +5,7 @@ import Icon from '../../_components/Icons'
 import SubmitButton from '../../_components/SubmitButton'
 import { formatDate } from '@/lib/admin/format'
 import { shiftDays, spanDates } from '@/lib/admin/span'
-import { clearJobDates, updateJobDates } from '../actions'
+import { addJobRange, clearJobDates, removeJobRange, updateJobDates } from '../actions'
 
 /**
  * The DATES row on the job page, with a pencil beside it (Dave, Dec 17: "a
@@ -13,28 +13,40 @@ import { clearJobDates, updateJobDates } from '../actions'
  * opens start / finish fields right in the row, plus −1 / +1 day
  * buttons on the finish for the common case. Saving moves the crew's booked
  * days with the job (see updateJobDates).
+ *
+ * Under it, the job's extra stretches of dates and "+ Add more dates" (Dave,
+ * Dec 17: "we need the option to add more days like if they took a break for
+ * a couple weeks. Then come back to the job. then the ability to keep adding
+ * dates"). A start with no finish shows, and counts, as one day.
  */
 export default function JobDates({
   jobId,
   start,
   end,
   hasCrew,
+  crewCount = hasCrew ? 1 : 0,
+  extras = [],
   canEdit,
 }: {
   jobId: string
   start: string | null
   end: string | null
   hasCrew: boolean
+  /** crews booked on the job, for "also book the crews" on added dates */
+  crewCount?: number
+  /** extra stretches of dates (job_date_ranges) */
+  extras?: { id: string; starts_on: string; ends_on: string | null }[]
   canEdit: boolean
 }) {
   const [editing, setEditing] = useState(false)
   const [from, setFrom] = useState(start ?? '')
   const [to, setTo] = useState(end ?? start ?? '')
 
-  const label = `${formatDate(start)} → ${formatDate(end)}`
+  const label = spanLabel(start, end)
 
   if (!editing) {
     return (
+      <>
       <span className="adm-dates-view">
         <span>{label}</span>
         {canEdit ? (
@@ -53,6 +65,33 @@ export default function JobDates({
           </button>
         ) : null}
       </span>
+      {extras.length ? (
+        <ul className="adm-dates-more">
+          {extras.map((r) => (
+            <li key={r.id}>
+              <span>
+                <span className="adm-muted">then </span>
+                {spanLabel(r.starts_on, r.ends_on)}
+              </span>
+              {canEdit ? (
+                <form action={removeJobRange} className="adm-dates-more-remove">
+                  <input type="hidden" name="id" value={jobId} />
+                  <input type="hidden" name="range_id" value={r.id} />
+                  <SubmitButton
+                    className="adm-btn adm-btn-sm"
+                    pendingLabel="Removing…"
+                    confirm="Remove these dates from the job? Crew days in them from today on come off the calendar too. Days already worked stay for billing."
+                  >
+                    Remove
+                  </SubmitButton>
+                </form>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {canEdit && start ? <AddMoreDates jobId={jobId} crewCount={crewCount} after={lastEnd(start, end, extras)} /> : null}
+      </>
     )
   }
 
@@ -142,5 +181,79 @@ export default function JobDates({
       </form>
     ) : null}
     </>
+  )
+}
+
+/** "Dec 16 → Dec 19", or one date for a one-day stretch (no finish, or the same day). */
+function spanLabel(start: string | null, end: string | null) {
+  if (!start) return formatDate(end)
+  if (!end || end <= start) return `${formatDate(start)} (one day)`
+  return `${formatDate(start)} → ${formatDate(end)}`
+}
+
+/** The last day of work so far, so new dates start after it. */
+function lastEnd(start: string, end: string | null, extras: { starts_on: string; ends_on: string | null }[]) {
+  let last = end && end >= start ? end : start
+  for (const r of extras) {
+    const e = r.ends_on && r.ends_on >= r.starts_on ? r.ends_on : r.starts_on
+    if (e > last) last = e
+  }
+  return last
+}
+
+/** "+ Add more dates": one more stretch of work after a break. */
+function AddMoreDates({ jobId, crewCount, after }: { jobId: string; crewCount: number; after: string }) {
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const bad = Boolean(from && to && to < from)
+  const days = from && !bad ? spanDates(from, to || from).length : 0
+  return (
+    <details className="adm-dates-add">
+      <summary>+ Add more dates</summary>
+      <form action={addJobRange} className="adm-dates-edit">
+        <input type="hidden" name="id" value={jobId} />
+        <div className="adm-dates-fields">
+          <label className="adm-field">
+            <span className="adm-field-label">Starts</span>
+            <input
+              type="date"
+              name="start"
+              required
+              value={from}
+              min={shiftDays(after, 1)}
+              onChange={(event) => setFrom(event.target.value)}
+            />
+          </label>
+          <label className="adm-field">
+            <span className="adm-field-label">Finishes (empty = one day)</span>
+            <input
+              type="date"
+              name="end"
+              value={to}
+              min={from || undefined}
+              onChange={(event) => setTo(event.target.value)}
+            />
+          </label>
+        </div>
+        {crewCount > 0 ? (
+          <label className="adm-check">
+            <input type="checkbox" name="book_crews" defaultChecked />{' '}
+            <span>
+              Also book {crewCount === 1 ? 'the crew' : `the ${crewCount} crews`} on this job for these days
+            </span>
+          </label>
+        ) : null}
+        <p className={`adm-sched-sum ${bad ? 'adm-sched-sum-bad' : ''}`}>
+          {bad
+            ? 'The finish is before the start.'
+            : days > 0
+              ? `${days} more ${days === 1 ? 'day' : 'days'}, weekends included. The days in between stay off the calendar.`
+              : 'Pick when the work starts again.'}
+        </p>
+        <SubmitButton className="adm-btn adm-btn-primary adm-btn-sm" pendingLabel="Adding…">
+          Add dates
+        </SubmitButton>
+      </form>
+    </details>
   )
 }

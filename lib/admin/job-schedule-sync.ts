@@ -9,6 +9,8 @@ import { MAX_SCHEDULED_DAYS, crewEventRows, scheduleChanged, type ScheduleKey } 
 import { bookedDays } from '@/lib/admin/crew-range'
 import { planCrewSync } from '@/lib/admin/schedule-plan'
 import { todayInGeorgia } from '@/lib/admin/format'
+import { mainSpan } from '@/lib/admin/job-ranges'
+import { readRanges } from '@/lib/admin/job-ranges-server'
 import type { createClient } from '@/lib/supabase/server'
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
@@ -58,6 +60,21 @@ export async function syncCrewSchedule(
 ): Promise<ScheduleOutcome> {
   const today = todayInGeorgia()
 
+  // Days in the job's extra stretches of work (job_date_ranges, Dec 17) that
+  // the job's own dates don't cover. Changing the job's own dates leaves the
+  // crew's days in those stretches alone; a swapped crew gets them too.
+  const main = mainSpan(job)
+  const { byJob } = await readRanges(supabase, [job.id])
+  const extraDays = new Set<string>()
+  for (const r of byJob.get(job.id) ?? []) {
+    const end = r.ends_on && r.ends_on >= r.starts_on ? r.ends_on : r.starts_on
+    for (const d of bookedDays([{ starts_on: r.starts_on, ends_on: end }])) {
+      if (d >= today && !(main && d >= main.start && d <= main.end)) extraDays.add(d)
+    }
+  }
+  const sameCrewKept = (crewId: string | null) =>
+    crewId !== null && crewId === (job.crew_id ?? null) && extraDays.size > 0
+
   // Days the crew already has on this job that the clear below leaves in
   // place, so they are not written twice. Read only when something changed.
   let alreadyBooked: string[] = []
@@ -75,7 +92,7 @@ export async function syncCrewSchedule(
     }
     const sameCrew = job.crew_id === (previous?.crew_id ?? null)
     const staying = ((data ?? []) as { starts_on: string; ends_on: string | null }[]).filter(
-      (row) => !(sameCrew && row.starts_on >= today)
+      (row) => !(sameCrew && row.starts_on >= today) || (sameCrew && !row.ends_on && extraDays.has(row.starts_on))
     )
     alreadyBooked = [...bookedDays(staying)]
   }
@@ -84,23 +101,33 @@ export async function syncCrewSchedule(
   if (!plan) return null
 
   if (plan.clearCrewId) {
-    const { error } = await supabase
+    let clear = supabase
       .from('crew_events')
       .delete()
       .eq('job_id', job.id)
       .eq('crew_id', plan.clearCrewId)
       .gte('starts_on', today)
+    // Same crew, new dates: its single days in the extra stretches stay.
+    if (sameCrewKept(plan.clearCrewId)) {
+      clear = clear.or(`ends_on.not.is.null,starts_on.not.in.(${[...extraDays].join(',')})`)
+    }
+    const { error } = await clear
     if (error) {
       console.error('[admin/jobs] schedule clear failed:', error.message)
       return { schedule: 'failed' }
     }
   }
 
-  if (!plan.crewId || !job.start_date || !job.end_date) return null
-  if (plan.dates.length === 0) return alreadyBooked.length > 0 ? null : { scheduled: 0 }
-  if (plan.dates.length > MAX_SCHEDULED_DAYS) return { schedule: 'too-long' }
+  if (!plan.crewId || !job.start_date) return null
+  // A crew swapped onto the job also gets the extra stretches, today on.
+  const booked = new Set([...alreadyBooked, ...plan.dates])
+  const extra =
+    plan.clearCrewId && plan.clearCrewId !== plan.crewId ? [...extraDays].filter((d) => !booked.has(d)) : []
+  const dates = [...plan.dates, ...extra].sort()
+  if (dates.length === 0) return alreadyBooked.length > 0 ? null : { scheduled: 0 }
+  if (dates.length > MAX_SCHEDULED_DAYS) return { schedule: 'too-long' }
 
-  const rows = crewEventRows({ ...job, crew_id: plan.crewId }, plan.dates, createdBy)
+  const rows = crewEventRows({ ...job, crew_id: plan.crewId }, dates, createdBy)
   const { error } = await supabase.from('crew_events').insert(rows)
   if (error) {
     console.error('[admin/jobs] schedule write failed:', error.message)
