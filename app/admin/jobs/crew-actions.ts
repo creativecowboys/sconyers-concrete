@@ -1,0 +1,152 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { requireOffice } from '@/lib/admin/auth'
+import { MAX_SCHEDULED_DAYS } from '@/lib/admin/crew-schedule'
+import { daysToAdd, planCrewRange, type CrewRow } from '@/lib/admin/crew-range'
+import { isIsoDate } from '@/lib/admin/week'
+import { createClient } from '@/lib/supabase/server'
+
+/**
+ * Crews on one job, from the job page's "Crew days on this job" section
+ * (Dave, Dec 17: "we need the default to be the length of the job, even if it
+ * was in the past. Then the option to change the date. or add a second crew
+ * if needed with their own dates").
+ *
+ *   addCrewToJob     books a crew on the job for its dates (the form starts
+ *                    on the job's own dates, past days included); days it
+ *                    already has are not booked twice
+ *   setCrewJobDates  sets one crew's dates on the job: days outside them come
+ *                    off, missing days inside them go on, past days included
+ *
+ * One crew_events row per day, weekends included, like every other booking.
+ * Office only. Results come back to the job page in the query string.
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function text(formData: FormData, key: string) {
+  const value = formData.get(key)
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function back(jobId: string, query: Record<string, string>): never {
+  redirect(`/admin/jobs/${jobId}?${new URLSearchParams(query)}#crew-days`)
+}
+
+function refresh(jobId: string) {
+  revalidatePath('/admin')
+  revalidatePath('/admin/jobs')
+  revalidatePath(`/admin/jobs/${jobId}`)
+  revalidatePath('/admin/crews')
+  revalidatePath('/admin/schedule')
+}
+
+type Ctx = {
+  jobId: string
+  crewId: string
+  from: string
+  to: string
+  job: { name: string; address: string | null; city: string | null }
+  crewName: string
+}
+
+/** Checks the form and loads the job and crew. Redirects back on any problem. */
+async function read(formData: FormData, supabase: Awaited<ReturnType<typeof createClient>>): Promise<Ctx> {
+  const jobId = text(formData, 'job_id')
+  if (!UUID.test(jobId)) redirect('/admin/jobs')
+  const crewId = text(formData, 'crew_id')
+  const from = text(formData, 'start')
+  const to = text(formData, 'end')
+  if (!UUID.test(crewId)) back(jobId, { crew_error: 'crew' })
+  if (!isIsoDate(from) || !isIsoDate(to)) back(jobId, { crew_error: 'missing' })
+  if (to < from) back(jobId, { crew_error: 'order' })
+
+  const [{ data: job }, { data: crew }] = await Promise.all([
+    supabase
+      .from('jobs')
+      .select('name, address, city')
+      .eq('id', jobId)
+      .maybeSingle<{ name: string; address: string | null; city: string | null }>(),
+    supabase.from('crews').select('name').eq('id', crewId).maybeSingle<{ name: string }>(),
+  ])
+  if (!job) redirect('/admin/jobs')
+  if (!crew) back(jobId, { crew_error: 'crew' })
+  return { jobId, crewId, from, to, job, crewName: crew.name }
+}
+
+async function crewRows(supabase: Awaited<ReturnType<typeof createClient>>, jobId: string, crewId: string) {
+  const { data, error } = await supabase
+    .from('crew_events')
+    .select('id, starts_on, ends_on')
+    .eq('job_id', jobId)
+    .eq('crew_id', crewId)
+    .limit(2000)
+  if (error) {
+    console.error('[admin/jobs] crew read failed:', error.message)
+    back(jobId, { crew_error: 'save' })
+  }
+  return (data ?? []) as CrewRow[]
+}
+
+async function insertDays(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ctx: Ctx,
+  dates: string[],
+  createdBy: string
+) {
+  if (dates.length === 0) return true
+  const location = [ctx.job.address, ctx.job.city].filter(Boolean).join(', ') || null
+  const { error } = await supabase.from('crew_events').insert(
+    dates.map((date) => ({
+      crew_id: ctx.crewId,
+      job_id: ctx.jobId,
+      title: ctx.job.name,
+      location,
+      starts_on: date,
+      ends_on: null,
+      created_by: createdBy,
+    }))
+  )
+  if (error) console.error('[admin/jobs] crew booking failed:', error.message)
+  return !error
+}
+
+export async function addCrewToJob(formData: FormData) {
+  const profile = await requireOffice()
+  const supabase = await createClient()
+  const ctx = await read(formData, supabase)
+
+  const rows = await crewRows(supabase, ctx.jobId, ctx.crewId)
+  const dates = daysToAdd(rows, ctx.from, ctx.to)
+  if (dates.length > MAX_SCHEDULED_DAYS) back(ctx.jobId, { crew_error: 'too-long' })
+  if (!(await insertDays(supabase, ctx, dates, profile.id))) back(ctx.jobId, { crew_error: 'save' })
+
+  refresh(ctx.jobId)
+  back(ctx.jobId, { crew_saved: ctx.crewName, added: String(dates.length) })
+}
+
+export async function setCrewJobDates(formData: FormData) {
+  const profile = await requireOffice()
+  const supabase = await createClient()
+  const ctx = await read(formData, supabase)
+
+  const rows = await crewRows(supabase, ctx.jobId, ctx.crewId)
+  const plan = planCrewRange(rows, ctx.from, ctx.to)
+  if (plan.addDates.length > MAX_SCHEDULED_DAYS) back(ctx.jobId, { crew_error: 'too-long' })
+
+  // Add first, then take off: if the delete fails the crew still has its days.
+  if (!(await insertDays(supabase, ctx, plan.addDates, profile.id))) back(ctx.jobId, { crew_error: 'save' })
+  for (let i = 0; i < plan.deleteIds.length; i += 200) {
+    const { error } = await supabase.from('crew_events').delete().in('id', plan.deleteIds.slice(i, i + 200))
+    if (error) {
+      console.error('[admin/jobs] crew date trim failed:', error.message)
+      refresh(ctx.jobId)
+      back(ctx.jobId, { crew_error: 'trim' })
+    }
+  }
+
+  refresh(ctx.jobId)
+  back(ctx.jobId, { crew_saved: ctx.crewName, dates_set: `${ctx.from}_${ctx.to}` })
+}

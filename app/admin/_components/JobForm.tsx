@@ -90,9 +90,14 @@ export default function JobForm({
       <label className="adm-field">
         <span className="adm-field-label">
           Crew
-          {crews.length === 0 && (
+          {crews.length === 0 ? (
             <span className="adm-field-hint">
               No crews set up yet. Add one on the Crews page and it will show here.
+            </span>
+          ) : (
+            <span className="adm-field-hint">
+              Gets every day from start to finish, past days included. For a second crew or
+              different dates, use Crew days on this job on the job page.
             </span>
           )}
         </span>

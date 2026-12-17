@@ -65,6 +65,19 @@ export default function CalendarScheduler({
     dialogRef.current?.showModal()
   }
 
+  // A crew goes on for the whole job by default, past days included (Dave,
+  // Dec 17: "we need the default to be the length of the job, even if it was
+  // in the past. Then the option to change the date").
+  function pickCrewJob(id: string) {
+    setJobId(id)
+    const job = jobs.find((j) => j.id === id)
+    if (job?.start_date && job.end_date && job.end_date >= job.start_date) {
+      setStart(job.start_date)
+      setEnd(job.end_date)
+      setDays(0)
+    }
+  }
+
   // Keep the finish date in step with the quick picks.
   function pickSpan(n: number) {
     setDays(n)
@@ -167,7 +180,7 @@ export default function CalendarScheduler({
               </label>
               <label className="adm-field">
                 <span className="adm-field-label">On which job <span className="adm-req">*</span></span>
-                <select name="job_id" required value={jobId} onChange={(e) => setJobId(e.target.value)}>
+                <select name="job_id" required value={jobId} onChange={(e) => pickCrewJob(e.target.value)}>
                   <option value="" disabled>Pick a job</option>
                   {jobs.map((j) => (
                     <option key={j.id} value={j.id}>{j.name}</option>
@@ -175,6 +188,11 @@ export default function CalendarScheduler({
                 </select>
                 {jobs.length === 0 ? (
                   <span className="adm-field-hint">No open jobs yet. Use Schedule a job to start one.</span>
+                ) : pickedJob?.start_date && pickedJob.end_date ? (
+                  <span className="adm-field-hint">
+                    Set to the job&apos;s dates, {pretty(pickedJob.start_date)} – {pretty(pickedJob.end_date)}, past days
+                    included. Change them below if this crew only does part.
+                  </span>
                 ) : null}
               </label>
             </>

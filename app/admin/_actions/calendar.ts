@@ -6,6 +6,7 @@ import { requireOffice } from '@/lib/admin/auth'
 import { MAX_SCHEDULED_DAYS, type ScheduleKey } from '@/lib/admin/crew-schedule'
 import { todayInGeorgia } from '@/lib/admin/format'
 import { syncCrewSchedule } from '@/lib/admin/job-schedule-sync'
+import { daysToAdd } from '@/lib/admin/crew-range'
 import { spanDates } from '@/lib/admin/span'
 import type { JobStatus } from '@/lib/admin/types'
 import { isIsoDate } from '@/lib/admin/week'
@@ -73,9 +74,24 @@ export async function scheduleFromCalendar(formData: FormData) {
     const title = job.name
     const location = [job.address, job.city].filter(Boolean).join(', ') || null
 
-    const dates = spanDates(start, end)
-    if (dates.length === 0) back({ sched_error: 'dates' })
+    if (spanDates(start, end).length === 0) back({ sched_error: 'dates' })
+    // Days this crew already has on this job are not booked twice.
+    const { data: existing, error: readError } = await supabase
+      .from('crew_events')
+      .select('starts_on, ends_on')
+      .eq('job_id', jobId)
+      .eq('crew_id', crewId)
+      .limit(2000)
+    if (readError) {
+      console.error('[admin/calendar] crew read failed:', readError.message)
+      back({ sched_error: 'save' })
+    }
+    const dates = daysToAdd((existing ?? []) as { starts_on: string; ends_on: string | null }[], start, end)
     if (dates.length > MAX_SCHEDULED_DAYS) back({ sched_error: 'too-long' })
+    if (dates.length === 0) {
+      refresh()
+      back({ booked: '0', from: start })
+    }
 
     const { error } = await supabase.from('crew_events').insert(
       dates.map((date) => ({

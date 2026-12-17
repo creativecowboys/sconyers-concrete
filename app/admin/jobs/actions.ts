@@ -144,8 +144,9 @@ export async function updateJob(formData: FormData) {
  * The pencil next to DATES on the job page (Dave, Dec 17: "a quick way to
  * extend or shorten the date range of the crew"). Changes only start and
  * finish, then runs the same schedule sync as saving the full job form: the
- * job's own crew days from today on are rebuilt to match the new range, and
- * days already worked are left as history. Office only.
+ * job's own crew days from today on are rebuilt to match the new range, past
+ * days before the old start are added, and days already worked are left as
+ * history. Office only.
  */
 export async function updateJobDates(formData: FormData) {
   const profile = await requireOffice()

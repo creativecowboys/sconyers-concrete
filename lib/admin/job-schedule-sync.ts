@@ -5,7 +5,8 @@
  * (app/admin/_actions/calendar.ts) both call it after saving a job.
  */
 
-import { MAX_SCHEDULED_DAYS, crewEventRows, type ScheduleKey } from '@/lib/admin/crew-schedule'
+import { MAX_SCHEDULED_DAYS, crewEventRows, scheduleChanged, type ScheduleKey } from '@/lib/admin/crew-schedule'
+import { bookedDays } from '@/lib/admin/crew-range'
 import { planCrewSync } from '@/lib/admin/schedule-plan'
 import { todayInGeorgia } from '@/lib/admin/format'
 import type { createClient } from '@/lib/supabase/server'
@@ -36,12 +37,14 @@ export type ScheduleOutcome = { scheduled: number } | { schedule: 'failed' | 'to
  * Keeps this job's own crew (the Crew line) in step with crew / start / finish.
  * The plan is worked out in lib/admin/schedule-plan.ts (tested there).
  *
- * Create: one row per day (weekends included) from start through finish, past days included —
- * a job entered a week late still gets its history.
+ * Create, or a crew put on a job that had none: one row per day (weekends
+ * included) from start through finish, past days included (Dave, Dec 17: "the
+ * default to be the length of the job, even if it was in the past").
  * Edit: only when crew, start or finish changed. Delete the PREVIOUS Crew-line
- * crew's rows on this job dated today or later, then write the new Crew-line
- * crew's days from max(start, today) through finish. Past rows are never
- * touched: they are the days-on-site history the home widget is built on.
+ * crew's rows on this job dated today or later, then write the crew's days:
+ * same crew from today on plus any past days before the old start, a swapped
+ * crew from today on. Past rows are never deleted: they are the days-on-site
+ * history the home widget is built on.
  *
  * Any other crew booked on this job (from the calendar or the Crews page) is
  * left exactly as it is — Dec 17 fix: those used to be wiped on every date
@@ -55,25 +58,29 @@ export async function syncCrewSchedule(
 ): Promise<ScheduleOutcome> {
   const today = todayInGeorgia()
 
-  // Days the new crew already has on this job (only read when the crew is
-  // changing), so they are neither wiped nor written twice.
-  let newCrewBooked: string[] = []
-  if (previous && job.crew_id && job.crew_id !== (previous.crew_id ?? null)) {
+  // Days the crew already has on this job that the clear below leaves in
+  // place, so they are not written twice. Read only when something changed.
+  let alreadyBooked: string[] = []
+  const key = { crew_id: job.crew_id, start_date: job.start_date, end_date: job.end_date }
+  if (job.crew_id && (!previous || scheduleChanged(previous, key))) {
     const { data, error } = await supabase
       .from('crew_events')
-      .select('starts_on')
+      .select('starts_on, ends_on')
       .eq('job_id', job.id)
       .eq('crew_id', job.crew_id)
-      .gte('starts_on', today)
       .limit(2000)
     if (error) {
       console.error('[admin/jobs] schedule read failed:', error.message)
       return { schedule: 'failed' }
     }
-    newCrewBooked = (data ?? []).map((row: { starts_on: string }) => row.starts_on)
+    const sameCrew = job.crew_id === (previous?.crew_id ?? null)
+    const staying = ((data ?? []) as { starts_on: string; ends_on: string | null }[]).filter(
+      (row) => !(sameCrew && row.starts_on >= today)
+    )
+    alreadyBooked = [...bookedDays(staying)]
   }
 
-  const plan = planCrewSync(previous, job, today, newCrewBooked)
+  const plan = planCrewSync(previous, job, today, alreadyBooked)
   if (!plan) return null
 
   if (plan.clearCrewId) {
@@ -90,7 +97,7 @@ export async function syncCrewSchedule(
   }
 
   if (!plan.crewId || !job.start_date || !job.end_date) return null
-  if (plan.dates.length === 0) return newCrewBooked.length > 0 ? null : { scheduled: 0 }
+  if (plan.dates.length === 0) return alreadyBooked.length > 0 ? null : { scheduled: 0 }
   if (plan.dates.length > MAX_SCHEDULED_DAYS) return { schedule: 'too-long' }
 
   const rows = crewEventRows({ ...job, crew_id: plan.crewId }, plan.dates, createdBy)

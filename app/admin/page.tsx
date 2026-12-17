@@ -279,6 +279,7 @@ function scheduleNote(params: Search): { tone: 'ok' | 'bad'; text: string } | nu
   if (error) return { tone: 'bad', text: SCHED_ERRORS[error] ?? SCHED_ERRORS.save }
   const booked = Number(one('booked'))
   if (booked > 0) return { tone: 'ok', text: `Crew booked for ${booked} day${booked === 1 ? '' : 's'}. It is on their calendar feed too.` }
+  if (one('booked') === '0') return { tone: 'ok', text: 'That crew already had every one of those days on this job.' }
   if (one('job_saved')) return { tone: 'ok', text: 'Job dates saved.' }
   return null
 }

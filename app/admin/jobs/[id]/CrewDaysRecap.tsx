@@ -1,4 +1,6 @@
 import { dayRuns, type CrewRecap, type DayRun } from '@/lib/admin/billing-days'
+import SubmitButton from '../../_components/SubmitButton'
+import { addCrewToJob, setCrewJobDates } from '../crew-actions'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -20,14 +22,38 @@ function plural(n: number) {
 /**
  * The job page's billing-day recap (Dave, Dec 17): each crew on the job, the
  * days it has worked so far and the days still booked, weekends included.
+ *
+ * The office can also change one crew's dates here, or add a crew (a second
+ * one included) with its own dates. The add form starts on the job's own
+ * dates, past days included (Dave, Dec 17: "we need the default to be the
+ * length of the job, even if it was in the past").
  */
-export default function CrewDaysRecap({ recap, today }: { recap: CrewRecap[]; today: string }) {
+export default function CrewDaysRecap({
+  recap,
+  today,
+  canEdit,
+  jobId,
+  jobStart,
+  jobEnd,
+  crews,
+}: {
+  recap: CrewRecap[]
+  today: string
+  canEdit: boolean
+  jobId: string
+  jobStart: string | null
+  jobEnd: string | null
+  crews: { id: string; name: string }[]
+}) {
   const thisYear = Number(today.slice(0, 4))
   const onSite = new Set(recap.flatMap((r) => r.worked)).size
+  const addStart = jobStart ?? today
+  const addEnd = jobEnd && jobEnd >= addStart ? jobEnd : addStart
+  const onJob = new Set(recap.map((r) => r.crewId))
 
   return (
     <>
-      <h2 className="adm-mt-lg adm-mb">Crew days on this job</h2>
+      <h2 className="adm-mt-lg adm-mb" id="crew-days">Crew days on this job</h2>
       <p className="adm-small adm-mb">
         A recap for billing: every day each crew is on the calendar for this job, weekends
         included. Days up to today count as worked.
@@ -36,27 +62,56 @@ export default function CrewDaysRecap({ recap, today }: { recap: CrewRecap[]; to
         <div className="adm-empty">No crew booked on this job yet.</div>
       ) : (
         <div className="adm-stack">
-          {recap.map((crew) => (
-            <div key={crew.crewId} className="adm-row">
-              <div className="adm-row-title">
-                <span>{crew.crewName}</span>
-                <span className={crew.worked.length > 0 ? 'adm-badge adm-badge-ok' : 'adm-badge'}>
-                  {plural(crew.worked.length)} worked
-                </span>
+          {recap.map((crew) => {
+            const all = [...crew.worked, ...crew.booked]
+            return (
+              <div key={crew.crewId} className="adm-row">
+                <div className="adm-row-title">
+                  <span>{crew.crewName}</span>
+                  <span className={crew.worked.length > 0 ? 'adm-badge adm-badge-ok' : 'adm-badge'}>
+                    {plural(crew.worked.length)} worked
+                  </span>
+                </div>
+                {crew.worked.length > 0 ? (
+                  <div className="adm-row-meta">
+                    Worked: {dayRuns(crew.worked).map((run) => runLabel(run, thisYear)).join(', ')}
+                  </div>
+                ) : null}
+                {crew.booked.length > 0 ? (
+                  <div className="adm-row-meta">
+                    Still booked, {plural(crew.booked.length)}:{' '}
+                    {dayRuns(crew.booked).map((run) => runLabel(run, thisYear)).join(', ')}
+                  </div>
+                ) : null}
+                {canEdit && all.length > 0 ? (
+                  <details className="adm-crew-dates">
+                    <summary>Change {crew.crewName}&apos;s dates</summary>
+                    <form action={setCrewJobDates} className="adm-crew-dates-form">
+                      <input type="hidden" name="job_id" value={jobId} />
+                      <input type="hidden" name="crew_id" value={crew.crewId} />
+                      <div className="adm-grid adm-grid-2">
+                        <label className="adm-field">
+                          <span className="adm-field-label">Starts</span>
+                          <input type="date" name="start" required defaultValue={all[0]} />
+                        </label>
+                        <label className="adm-field">
+                          <span className="adm-field-label">Finishes</span>
+                          <input type="date" name="end" required defaultValue={all[all.length - 1]} />
+                        </label>
+                      </div>
+                      <p className="adm-field-hint adm-mb">
+                        {crew.crewName} gets every day from start to finish on this job, weekends and
+                        past days included. Days outside these dates come off.
+                      </p>
+                      <SubmitButton className="adm-btn adm-btn-primary adm-btn-sm" pendingLabel="Saving…">
+                        Save dates
+                      </SubmitButton>
+                    </form>
+                  </details>
+                ) : null}
               </div>
-              {crew.worked.length > 0 ? (
-                <div className="adm-row-meta">
-                  Worked: {dayRuns(crew.worked).map((run) => runLabel(run, thisYear)).join(', ')}
-                </div>
-              ) : null}
-              {crew.booked.length > 0 ? (
-                <div className="adm-row-meta">
-                  Still booked, {plural(crew.booked.length)}:{' '}
-                  {dayRuns(crew.booked).map((run) => runLabel(run, thisYear)).join(', ')}
-                </div>
-              ) : null}
-            </div>
-          ))}
+            )
+          })}
           {recap.length > 1 ? (
             <p className="adm-small adm-muted">
               {plural(recap.reduce((n, r) => n + r.worked.length, 0))} worked across all crews ·{' '}
@@ -65,6 +120,45 @@ export default function CrewDaysRecap({ recap, today }: { recap: CrewRecap[]; to
           ) : null}
         </div>
       )}
+
+      {canEdit && crews.length > 0 ? (
+        <details className="adm-card adm-mt adm-crew-add" open={recap.length === 0}>
+          <summary>{recap.length === 0 ? 'Put a crew on this job' : 'Add another crew'}</summary>
+          <form action={addCrewToJob} className="adm-mt">
+            <input type="hidden" name="job_id" value={jobId} />
+            <label className="adm-field">
+              <span className="adm-field-label">Crew <span className="adm-req">*</span></span>
+              <select name="crew_id" required defaultValue="">
+                <option value="" disabled>Pick a crew</option>
+                {crews.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {onJob.has(c.id) ? ' (already on this job)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="adm-grid adm-grid-2">
+              <label className="adm-field">
+                <span className="adm-field-label">Starts</span>
+                <input type="date" name="start" required defaultValue={addStart} />
+              </label>
+              <label className="adm-field">
+                <span className="adm-field-label">Finishes</span>
+                <input type="date" name="end" required defaultValue={addEnd} />
+              </label>
+            </div>
+            <p className="adm-field-hint adm-mb">
+              {jobStart && jobEnd
+                ? 'Starts on the job’s own dates, past days included. Change them if this crew only does part of the job.'
+                : 'This job has no dates yet, so pick the days this crew is on it.'}
+            </p>
+            <SubmitButton className="adm-btn adm-btn-primary adm-btn-sm" pendingLabel="Saving…">
+              Book crew
+            </SubmitButton>
+          </form>
+        </details>
+      ) : null}
     </>
   )
 }

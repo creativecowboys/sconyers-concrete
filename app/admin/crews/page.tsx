@@ -5,6 +5,7 @@ import type { Crew } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
 import { isIsoDate } from '@/lib/admin/week'
 import CrewHeader from './CrewHeader'
+import JobAndDates, { type DatedJob } from './JobAndDates'
 import CopyField from '../_components/CopyField'
 import SubmitButton from '../_components/SubmitButton'
 import {
@@ -76,7 +77,7 @@ export default async function CrewsPage({
       .limit(300),
     supabase
       .from('jobs')
-      .select('id, name')
+      .select('id, name, start_date, end_date')
       .in('status', ['bidding', 'upcoming', 'active', 'on_hold'])
       .order('name')
       .limit(300),
@@ -148,35 +149,7 @@ export default async function CrewsPage({
           <input type="text" name="title" required placeholder="Tanner outparcel — pour truck court" />
         </label>
 
-        <label className="adm-field">
-          <span className="adm-field-label">
-            Job <span className="adm-req">*</span>
-          </span>
-          {/* A crew always goes on a job (Dave, Dec 17). */}
-          <select name="job_id" required defaultValue="">
-            <option value="" disabled>
-              Pick a job
-            </option>
-            {(jobs ?? []).map((job) => (
-              <option key={job.id} value={job.id}>
-                {job.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="adm-grid adm-grid-2">
-          <label className="adm-field">
-            <span className="adm-field-label">
-              Start date <span className="adm-req">*</span>
-            </span>
-            <input type="date" name="starts_on" required defaultValue={prefillDay} />
-          </label>
-          <label className="adm-field">
-            <span className="adm-field-label">End date (optional)</span>
-            <input type="date" name="ends_on" />
-          </label>
-        </div>
+        <JobAndDates jobs={(jobs ?? []) as DatedJob[]} prefillDay={prefillDay ?? ''} />
 
         <div className="adm-grid adm-grid-2">
           <label className="adm-field" style={{ marginBottom: 0 }}>

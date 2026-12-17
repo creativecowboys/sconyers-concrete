@@ -55,3 +55,34 @@ test('an edit never rewrites the past', () => {
   const plan = planCrewSync(job('c1', '2026-12-14', '2026-12-18'), job('c1', '2026-12-14', '2026-12-22'), today)!
   assert.deepEqual(plan.dates, ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'])
 })
+
+// Dave, Dec 17: "we need the default to be the length of the job, even if it was in the past."
+test('a crew put on a job that had none gets every day of the job, past days included', () => {
+  const plan = planCrewSync(job(null, '2026-12-16', '2026-12-20'), job('c1', '2026-12-16', '2026-12-20'), today)!
+  assert.equal(plan.clearCrewId, null)
+  assert.deepEqual(plan.dates, ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'])
+})
+
+test('days the crew already has on the job are not written twice', () => {
+  const plan = planCrewSync(job(null, '2026-12-16', '2026-12-20'), job('c1', '2026-12-16', '2026-12-20'), today, [
+    '2026-12-17',
+    '2026-12-18',
+  ])!
+  assert.deepEqual(plan.dates, ['2026-12-16', '2026-12-19', '2026-12-20'])
+})
+
+test('moving the start earlier adds the past days before the old start only', () => {
+  const plan = planCrewSync(job('c1', '2026-12-16', '2026-12-20'), job('c1', '2026-12-14', '2026-12-20'), today)!
+  assert.deepEqual(plan.dates, ['2026-12-14', '2026-12-15', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'])
+})
+
+test('a swapped crew starts today: the old crew worked the past days', () => {
+  const plan = planCrewSync(job('c1', '2026-12-14', '2026-12-20'), job('c2', '2026-12-14', '2026-12-20'), today)!
+  assert.equal(plan.clearCrewId, 'c1')
+  assert.deepEqual(plan.dates, ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'])
+})
+
+test('a crew whose job had no dates yet gets every day once dates are set', () => {
+  const plan = planCrewSync(job('c1', null, null), job('c1', '2026-12-14', '2026-12-18'), today)!
+  assert.equal(plan.dates.length, 5)
+})

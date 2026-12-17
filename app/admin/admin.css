@@ -1661,3 +1661,9 @@ a.adm-row:hover {
   .adm-cal-week { min-height: 9.5rem; }
   .adm-sched-cell { min-height: 6.5rem; }
 }
+
+/* Job page: change one crew's dates, add a crew (Dave, Dec 17). */
+.adm-crew-dates { margin-top: 0.6rem; }
+.adm-crew-dates > summary { font-size: 0.9rem; color: var(--adm-accent); }
+.adm-crew-dates-form { margin-top: 0.75rem; }
+.adm-crew-add > summary { font-weight: 650; }

@@ -55,19 +55,31 @@ function changed(prev: PlanKey, next: PlanKey) {
 }
 
 /**
+ * Which days the job's own crew (the Crew line) gets, past days included
+ * where the crew is new to those days (Dave, Dec 17: "we need the default to
+ * be the length of the job, even if it was in the past"):
+ *
+ *   new job, or a crew put on a job that had none  every day of the job
+ *   the same crew, dates changed                   today onward, plus any
+ *                                                  past days before the old
+ *                                                  start (the job grew back)
+ *   one crew swapped for another                   today onward: the old crew
+ *                                                  worked the past days
+ *
+ * Past rows are never deleted: they are the days-on-site history.
+ *
  * @param previous the job before the save, or null for a new job
  * @param next     the job as saved
- * @param today    "YYYY-MM-DD" in Georgia; past days are never rewritten
- * @param newCrewBooked days the next crew already has on this job from today
- *                 on (only matters when the crew changed: those stay as they
- *                 are and are not written twice)
+ * @param today    "YYYY-MM-DD" in Georgia
+ * @param alreadyBooked days the next crew will still have on this job after
+ *                 the clear; those are not written twice
  * @returns null when nothing about the schedule changed
  */
 export function planCrewSync(
   previous: PlanKey | null,
   next: PlanKey,
   today: string,
-  newCrewBooked: string[] = []
+  alreadyBooked: string[] = []
 ): SyncPlan | null {
   if (previous && !changed(previous, next)) return null
 
@@ -75,9 +87,15 @@ export function planCrewSync(
   const crewId = next.crew_id ?? null
   if (!crewId || !next.start_date || !next.end_date) return { clearCrewId, crewId, dates: [] }
 
-  let dates = daysBetween(next.start_date, next.end_date, previous ? today : undefined)
-  if (crewId !== clearCrewId && newCrewBooked.length > 0) {
-    const booked = new Set(newCrewBooked)
+  let dates = daysBetween(next.start_date, next.end_date)
+  if (previous && clearCrewId) {
+    // Swapped crew: today on. Same crew: today on, plus days before the old
+    // start (all of them when the job had no dates before).
+    const oldStart = crewId === clearCrewId ? (previous.start_date ?? '9999-12-31') : null
+    dates = dates.filter((d) => d >= today || (oldStart !== null && d < oldStart))
+  }
+  if (alreadyBooked.length > 0) {
+    const booked = new Set(alreadyBooked)
     dates = dates.filter((d) => !booked.has(d))
   }
   return { clearCrewId, crewId, dates }

@@ -102,6 +102,10 @@ export default async function JobDetailPage({
   const sovLines = (sovRows ?? []) as SovLine[]
   const deleteCounts = profile.role === 'office' ? await jobDeleteCounts(supabase, id) : null
   const deleteProblem = first(search.delete_error)
+  // Set by the crew forms in "Crew days on this job".
+  const crewSaved = first(search.crew_saved)
+  const crewProblem = first(search.crew_error)
+  const added = Number(first(search.added))
   const today = todayInGeorgia()
   const recap = crewDayRecap(
     (bookings ?? []) as RecapBooking[],
@@ -262,7 +266,51 @@ export default async function JobDetailPage({
         </dl>
       </div>
 
-      <CrewDaysRecap recap={recap} today={today} />
+      {crewSaved ? (
+        <div className="adm-note adm-note-ok adm-mt-lg">
+          {Number.isFinite(added) && first(search.added) !== undefined ? (
+            added > 0 ? (
+              <>
+                <strong>{crewSaved}</strong> is on this job for {added} more {added === 1 ? 'day' : 'days'}.
+              </>
+            ) : (
+              <>
+                <strong>{crewSaved}</strong> already had every one of those days.
+              </>
+            )
+          ) : (
+            <>
+              <strong>{crewSaved}</strong>&apos;s dates on this job are saved.
+            </>
+          )}
+        </div>
+      ) : null}
+      {crewProblem ? (
+        <div className="adm-note adm-note-warn adm-mt-lg">
+          <strong>The crew did not change.</strong>{' '}
+          {crewProblem === 'order'
+            ? 'The finish was before the start.'
+            : crewProblem === 'missing'
+              ? 'Pick both a start and a finish.'
+              : crewProblem === 'crew'
+                ? 'Pick a crew.'
+                : crewProblem === 'too-long'
+                  ? 'That is more than a year of days. Check the finish date.'
+                  : crewProblem === 'trim'
+                    ? 'The new days went on, but the days outside the dates did not come off. Try again.'
+                    : 'Something went wrong saving it. Try again.'}
+        </div>
+      ) : null}
+
+      <CrewDaysRecap
+        recap={recap}
+        today={today}
+        canEdit={profile.role === 'office'}
+        jobId={job.id}
+        jobStart={job.start_date}
+        jobEnd={job.end_date}
+        crews={((crews ?? []) as { id: string; name: string }[]).slice().sort((a, b) => a.name.localeCompare(b.name))}
+      />
 
       {eightyTwenty ? (
         <>
