@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { agenda, layoutWeeks, weekdayIso, type CalItem } from '@/lib/admin/calendar'
+import { rainBackground } from '@/lib/admin/rain'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -26,6 +27,7 @@ export default function HomeCalendar({
   items,
   today,
   readOnly = false,
+  rainAll = [],
 }: {
   /** whole weeks, Sunday to Saturday, covering the window */
   days: string[]
@@ -35,7 +37,10 @@ export default function HomeCalendar({
   today: string
   /** Crew logins (Dave, Dec 17): look only. No scheduling, no links into jobs. */
   readOnly?: boolean
+  /** days rained out for every job (Dave, Dec 17) */
+  rainAll?: string[]
 }) {
+  const rainDay = new Set(rainAll)
   const colorOf = new Map<string, string>()
   for (const item of items) {
     if (item.kind === 'crew' && !colorOf.has(item.colorKey)) {
@@ -63,6 +68,7 @@ export default function HomeCalendar({
         <ul className="adm-cal-legend">
           <li><span className="adm-cal-key adm-cal-key-job" /> Job, start to finish</li>
           <li><span className="adm-cal-key adm-cal-key-crew" /> Crews on that job, right under it</li>
+          <li><span className="adm-cal-key adm-cal-key-rain" /> Rain day</li>
         </ul>
       </div>
 
@@ -88,6 +94,7 @@ export default function HomeCalendar({
                     'adm-cal-day',
                     inWindow.has(day) ? '' : 'adm-cal-day-off',
                     day === today ? 'adm-cal-day-today' : '',
+                    rainDay.has(day) ? 'adm-cal-day-rain' : '',
                   ].join(' ')}
                   style={{ gridColumn: c + 1 }}
                   data-schedule-day={readOnly ? undefined : day}
@@ -96,6 +103,7 @@ export default function HomeCalendar({
                   aria-label={readOnly ? undefined : `Schedule on ${MONTHS[m - 1]} ${d}`}
                 >
                   <span className="adm-cal-num">{d === 1 ? `${MONTHS[m - 1]} 1` : d}</span>
+                  {rainDay.has(day) ? <span className="adm-cal-rain-tag">Rain</span> : null}
                   <span className="adm-cal-plus" aria-hidden="true">+</span>
                 </div>
               )
@@ -108,19 +116,32 @@ export default function HomeCalendar({
                 style={{ gridColumn: `${box.col + 1} / ${box.colEnd + 2}`, gridRow: `${box.lane + 2} / span ${box.height}` }}
               />
             ))}
-            {week.segments.map((seg) => (
-              <Bar
-                key={`${seg.key}-${week.days[0]}`}
-                item={seg}
-                link={!readOnly}
-                color={colorOf.get(seg.colorKey)}
-                className={[
-                  seg.continuesLeft ? 'adm-cal-cont-l' : '',
-                  seg.continuesRight ? 'adm-cal-cont-r' : '',
-                ].join(' ')}
-                style={{ gridColumn: `${seg.col + 1} / ${seg.colEnd + 2}`, gridRow: seg.lane + 2 }}
-              />
-            ))}
+            {week.segments.map((seg) => {
+              // Rain days paint their columns of the job's bar red.
+              const rainCols: number[] = []
+              if (seg.rain?.length) {
+                for (let c = seg.col; c <= seg.colEnd; c++) if (seg.rain.includes(week.days[c])) rainCols.push(c - seg.col)
+              }
+              const rainBg = rainBackground(seg.colEnd - seg.col + 1, rainCols)
+              return (
+                <Bar
+                  key={`${seg.key}-${week.days[0]}`}
+                  item={seg}
+                  link={!readOnly}
+                  color={colorOf.get(seg.colorKey)}
+                  className={[
+                    seg.continuesLeft ? 'adm-cal-cont-l' : '',
+                    seg.continuesRight ? 'adm-cal-cont-r' : '',
+                    rainBg ? 'adm-cal-bar-hasrain' : '',
+                  ].join(' ')}
+                  style={{
+                    gridColumn: `${seg.col + 1} / ${seg.colEnd + 2}`,
+                    gridRow: seg.lane + 2,
+                    ...(rainBg ? { backgroundImage: rainBg } : {}),
+                  }}
+                />
+              )
+            })}
           </div>
         ))}
       </div>
@@ -145,7 +166,13 @@ export default function HomeCalendar({
                 <div className="adm-cal-li-items">
                   {groups.map((g) => (
                     <div key={g.group} className="adm-cal-grp">
-                      {g.job ? <Bar item={g.job} note={g.note} link={!readOnly} /> : null}
+                      {g.job ? (
+                        g.job.rain?.includes(day) ? (
+                          <Bar item={g.job} note="Rain day" link={!readOnly} className="adm-cal-bar-rain" />
+                        ) : (
+                          <Bar item={g.job} note={g.note} link={!readOnly} />
+                        )
+                      ) : null}
                       {g.crews.length > 0 ? (
                         <div className={g.job ? 'adm-cal-grp-crews' : 'adm-cal-grp-crews adm-cal-grp-crews-solo'}>
                           {g.crews.map((item) => (
@@ -206,13 +233,17 @@ function Bar({
       {item.offBy ? <span className="adm-cal-bar-note">({item.offBy})</span> : null}
     </>
   )
-  const title = item.undated
+  const rainNote = item.rain?.length
+    ? ` · Rain ${item.rain.length === 1 ? 'day' : 'days'}: ${item.rain.map(short).join(', ')}`
+    : ''
+  const baseTitle = item.undated
     ? `${item.label}: no start or finish set yet`
     : item.offBy
       ? item.kind === 'job'
         ? `${item.label}: the crews finish ${item.offBy.replace(/ (over|under)$/, (m) => (m === ' over' ? ' after' : ' before'))} the job's finish`
         : `${item.label}: ${item.offBy} the job's finish`
       : item.label
+  const title = baseTitle + rainNote
   return item.jobId && link ? (
     <Link href={`/admin/jobs/${item.jobId}`} className={classes} style={barStyle} title={title}>
       {body}

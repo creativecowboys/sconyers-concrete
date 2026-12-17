@@ -43,6 +43,8 @@ export type CalItem = {
    *  "2 days over" / "1 day under", weekends counted (Dave, Dec 17). On a job
    *  bar: where the last of its crews finishes against the job's finish. */
   offBy?: string
+  /** job bars: days in the bar marked as rain days (Dave, Dec 17), painted red */
+  rain?: string[]
   /** index into `days`, inclusive */
   from: number
   to: number

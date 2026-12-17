@@ -10,6 +10,7 @@ import { daysToAdd } from '@/lib/admin/crew-range'
 import { spanDates } from '@/lib/admin/span'
 import type { JobStatus } from '@/lib/admin/types'
 import { isIsoDate } from '@/lib/admin/week'
+import { rainToAdd, type RainRow } from '@/lib/admin/rain'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -22,6 +23,10 @@ import { createClient } from '@/lib/supabase/server'
  *              same unit the job screen writes and the home widget counts as
  *              a day on site. A job is required: "the crews should not be
  *              able to be on the caledar, without being attached to a job".
+ *   mode=rain  mark those days as rain days, for every job or one job, or
+ *              take the rain off them (Dave, Dec 17: "on a rainy day, they
+ *              can't work. that rain day can show"). Crew bookings and job
+ *              dates are left as they are.
  *   mode=job   set an existing job's start and finish (optionally its crew),
  *              or start a new job on those dates. Same schedule sync as
  *              saving the job form.
@@ -39,6 +44,11 @@ function text(formData: FormData, key: string) {
 
 function back(query: Record<string, string>): never {
   redirect(`/admin?${new URLSearchParams(query)}#calendar`)
+}
+
+/** The rain_days table is not there yet (its SQL has not been run). */
+function noTable(code: string | undefined) {
+  return code === '42P01' || code === 'PGRST205'
 }
 
 function refresh() {
@@ -110,6 +120,48 @@ export async function scheduleFromCalendar(formData: FormData) {
     }
     refresh()
     back({ booked: String(dates.length), from: start })
+  }
+
+  if (mode === 'rain') {
+    const target = text(formData, 'rain_job')
+    const jobId = target === 'all' ? null : target
+    if (jobId !== null && !UUID.test(jobId)) back({ sched_error: 'job' })
+    const dates = spanDates(start, end)
+    if (dates.length === 0) back({ sched_error: 'dates' })
+    if (dates.length > MAX_SCHEDULED_DAYS) back({ sched_error: 'too-long' })
+
+    if (text(formData, 'rain_action') === 'clear') {
+      let request = supabase.from('rain_days').delete().gte('day', start).lte('day', end)
+      // "Every job" clears all rain on those days; one job clears only its own.
+      if (jobId) request = request.eq('job_id', jobId)
+      const { data, error } = await request.select('id')
+      if (error) {
+        console.error('[admin/calendar] rain clear failed:', error.message)
+        back({ sched_error: noTable(error.code) ? 'rain-db' : 'save' })
+      }
+      refresh()
+      back({ rain_cleared: String(data?.length ?? 0), from: start })
+    }
+
+    let read = supabase.from('rain_days').select('day, job_id').gte('day', start).lte('day', end).limit(2000)
+    read = jobId ? read.eq('job_id', jobId) : read.is('job_id', null)
+    const { data: existing, error: readError } = await read
+    if (readError) {
+      console.error('[admin/calendar] rain read failed:', readError.message)
+      back({ sched_error: noTable(readError.code) ? 'rain-db' : 'save' })
+    }
+    const add = rainToAdd((existing ?? []) as RainRow[], jobId, dates)
+    if (add.length) {
+      const { error } = await supabase
+        .from('rain_days')
+        .insert(add.map((day) => ({ day, job_id: jobId, created_by: profile.id })))
+      if (error) {
+        console.error('[admin/calendar] rain save failed:', error.message)
+        back({ sched_error: noTable(error.code) ? 'rain-db' : 'save' })
+      }
+    }
+    refresh()
+    back({ rain: String(add.length), from: start })
   }
 
   if (mode === 'job') {

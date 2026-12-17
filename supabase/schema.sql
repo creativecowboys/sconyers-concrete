@@ -505,6 +505,19 @@ create table if not exists public.crew_events (
 
 create index if not exists crew_events_crew_idx on public.crew_events (crew_id, starts_on);
 
+-- Rain days (Dave, Dec 17: "on a rainy day, they can't work. that rain day can
+-- show"). One row per day. job_id null = every job that day; otherwise just
+-- that job. The calendar paints the job's slot red on those days.
+create table if not exists public.rain_days (
+  id          uuid primary key default gen_random_uuid(),
+  day         date not null,
+  job_id      uuid references public.jobs (id) on delete cascade,
+  created_by  uuid references public.profiles (id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create unique index if not exists rain_days_day_job_idx
+  on public.rain_days (day, coalesce(job_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
 drop trigger if exists crew_events_touch_updated_at on public.crew_events;
 create trigger crew_events_touch_updated_at
   before update on public.crew_events
@@ -642,6 +655,7 @@ alter table public.change_orders     enable row level security;
 alter table public.change_order_media enable row level security;
 alter table public.crews             enable row level security;
 alter table public.crew_events       enable row level security;
+alter table public.rain_days         enable row level security;
 
 -- admin_invites: office only. (Everyone else goes through is_allowed_email().)
 drop policy if exists admin_invites_office_all on public.admin_invites;
@@ -744,6 +758,14 @@ create policy crew_events_staff_read on public.crew_events
 
 drop policy if exists crew_events_office_write on public.crew_events;
 create policy crew_events_office_write on public.crew_events
+  for all to authenticated using (public.is_office()) with check (public.is_office());
+
+drop policy if exists rain_days_staff_read on public.rain_days;
+create policy rain_days_staff_read on public.rain_days
+  for select to authenticated using (public.is_staff());
+
+drop policy if exists rain_days_office_write on public.rain_days;
+create policy rain_days_office_write on public.rain_days
   for all to authenticated using (public.is_office()) with check (public.is_office());
 
 -- ---------------------------------------------------------------------------

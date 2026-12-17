@@ -13,6 +13,7 @@ import HomeCalendar from './_components/HomeCalendar'
 import CalendarScheduler, { type SchedCrew, type SchedJob } from './_components/CalendarScheduler'
 import { buildItems, gridDays, type CalBooking, type CalEvent, type CalItem, type CalJob } from '@/lib/admin/calendar'
 import { addDays } from '@/lib/admin/week'
+import { rainDaysFor, rainIndex, type RainRow } from '@/lib/admin/rain'
 
 type Search = Record<string, string | string[] | undefined>
 
@@ -115,7 +116,7 @@ export default async function AdminHome({
   const windowDays = Array.from({ length: 30 }, (_, i) => addDays(today, i))
   const calendarDays = gridDays(windowDays[0], windowDays[29])
   // Crew logins get the same calendar, to look at only (Dave, Dec 17).
-  const [calendarItems, picker] = office
+  const [{ items: calendarItems, rainAll }, picker] = office
     ? await Promise.all([loadCalendar(supabase, calendarDays, today), loadPicker(supabase)])
     : [await loadCalendar(supabase, calendarDays, today), { crews: [], jobs: [] }]
   const schedNote = office ? scheduleNote(params) : null
@@ -168,10 +169,10 @@ export default async function AdminHome({
 
       {office ? (
         <CalendarScheduler crews={picker.crews} jobs={picker.jobs} today={today}>
-          <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} />
+          <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} rainAll={rainAll} />
         </CalendarScheduler>
       ) : (
-        <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} readOnly />
+        <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} rainAll={rainAll} readOnly />
       )}
 
       <div className="adm-home-cols">
@@ -199,10 +200,10 @@ async function loadCalendar(
   supabase: Awaited<ReturnType<typeof createClient>>,
   days: string[],
   today: string
-): Promise<CalItem[]> {
+): Promise<{ items: CalItem[]; rainAll: string[] }> {
   const first = days[0]
   const last = days[days.length - 1]
-  const [{ data: jobRows }, { data: eventRows }] = await Promise.all([
+  const [{ data: jobRows }, { data: eventRows }, rainResult] = await Promise.all([
     supabase
       .from('jobs')
       .select('id, name, start_date, end_date')
@@ -214,7 +215,12 @@ async function loadCalendar(
       .lte('starts_on', last)
       .or(`ends_on.gte.${first},starts_on.gte.${first}`)
       .limit(3000),
+    // Rain days (Dave, Dec 17). Until the rain_days table exists this errors;
+    // the calendar then just shows none.
+    supabase.from('rain_days').select('day, job_id').gte('day', first).lte('day', last).limit(3000),
   ])
+  if (rainResult.error) console.error('[admin] rain days read failed:', rainResult.error.message)
+  const rain = rainIndex((rainResult.error ? [] : rainResult.data ?? []) as RainRow[])
   // Bookings past the grid on these jobs, only to tell where each crew's run
   // ends, so the calendar can say "(2 days over)" / "(1 day under)".
   const jobIds = ((jobRows ?? []) as CalJob[]).filter((j) => j.end_date).map((j) => j.id)
@@ -251,7 +257,13 @@ async function loadCalendar(
     starts_on: row.starts_on,
     ends_on: row.ends_on,
   }))
-  return buildItems(days, (jobRows ?? []) as CalJob[], events, (laterRows ?? []) as CalBooking[])
+  const items = buildItems(days, (jobRows ?? []) as CalJob[], events, (laterRows ?? []) as CalBooking[])
+  for (const item of items) {
+    if (item.kind !== 'job' || !item.jobId) continue
+    const hits = rainDaysFor(rain, item.jobId, days.slice(item.from, item.to + 1))
+    if (hits.length) item.rain = hits
+  }
+  return { items, rainAll: [...rain.all].sort() }
 }
 
 /** Crews and open jobs for the click-a-day scheduler's pickers. */
@@ -277,6 +289,7 @@ const SCHED_ERRORS: Record<string, string> = {
   name: 'Give the new job a name.',
   'too-long': 'That is more than a year of days. Pick a shorter span.',
   save: 'Could not save that. Try again; if it keeps failing, tell Creative Cowboys.',
+  'rain-db': 'Rain days need a one-time database update before they can save. Ask Creative Cowboys for it.',
 }
 
 /** The result line after the scheduler saves, from the redirect's query. */
@@ -291,6 +304,17 @@ function scheduleNote(params: Search): { tone: 'ok' | 'bad'; text: string } | nu
   if (booked > 0) return { tone: 'ok', text: `Crew booked for ${booked} day${booked === 1 ? '' : 's'}. It is on their calendar feed too.` }
   if (one('booked') === '0') return { tone: 'ok', text: 'That crew already had every one of those days on this job.' }
   if (one('job_saved')) return { tone: 'ok', text: 'Job dates saved.' }
+  const rained = Number(one('rain'))
+  if (one('rain') !== undefined) {
+    return rained > 0
+      ? { tone: 'ok', text: `Rain day saved for ${rained} day${rained === 1 ? '' : 's'}. It shows red on the calendar.` }
+      : { tone: 'ok', text: 'Those days were already marked as rain days.' }
+  }
+  const cleared = one('rain_cleared')
+  if (cleared !== undefined) {
+    const n = Number(cleared)
+    return { tone: 'ok', text: n > 0 ? `Rain taken off ${n} day${n === 1 ? '' : 's'}.` : 'There was no rain marked on those days.' }
+  }
   return null
 }
 

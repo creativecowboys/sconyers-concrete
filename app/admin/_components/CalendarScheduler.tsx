@@ -42,7 +42,8 @@ export default function CalendarScheduler({
   children: React.ReactNode
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const [mode, setMode] = useState<'crew' | 'job'>('crew')
+  const [mode, setMode] = useState<'crew' | 'job' | 'rain'>('crew')
+  const [rainAction, setRainAction] = useState<'add' | 'clear'>('add')
   const [start, setStart] = useState(today)
   const [days, setDays] = useState(1)
   const [end, setEnd] = useState(today)
@@ -51,9 +52,10 @@ export default function CalendarScheduler({
 
   // Every day counts, weekends included (Dave, Dec 17: "weekends need to be
   // scheduled the same as a weekday, lets not skip them").
-  function switchMode(next: 'crew' | 'job') {
+  function switchMode(next: 'crew' | 'job' | 'rain') {
     setMode(next)
     setJobId('')
+    setRainAction('add')
   }
 
   function open(day: string) {
@@ -61,6 +63,7 @@ export default function CalendarScheduler({
     setDays(1)
     setEnd(spanEnd(day, 1))
     setJobId('')
+    setRainAction('add')
     setFormKey((k) => k + 1)
     dialogRef.current?.showModal()
   }
@@ -97,6 +100,7 @@ export default function CalendarScheduler({
   const dayCount = useMemo(() => spanDates(start, end).length, [start, end])
   const badEnd = end < start
   const crewMode = mode === 'crew'
+  const rainMode = mode === 'rain'
   // A crew always goes on a job (Dave, Dec 17: "the crews should not be able
   // to be on the caledar, without being attached to a job").
   const blocked = badEnd || (crewMode && (!jobId || jobs.length === 0))
@@ -154,17 +158,61 @@ export default function CalendarScheduler({
             </button>
           </div>
 
-          <div className="adm-seg" role="tablist" aria-label="What to schedule">
+          <div className="adm-seg adm-seg-3" role="tablist" aria-label="What to schedule">
             <button type="button" role="tab" aria-selected={crewMode} className={crewMode ? 'is-on' : ''} onClick={() => switchMode('crew')}>
               Book a crew
             </button>
-            <button type="button" role="tab" aria-selected={!crewMode} className={!crewMode ? 'is-on' : ''} onClick={() => switchMode('job')}>
+            <button type="button" role="tab" aria-selected={mode === 'job'} className={mode === 'job' ? 'is-on' : ''} onClick={() => switchMode('job')}>
               Schedule a job
+            </button>
+            {/* Dave, Dec 17: "can we add, weather next to schedule a job. so
+                that on a rainy day, they can't work. that rain day can show." */}
+            <button type="button" role="tab" aria-selected={rainMode} className={rainMode ? 'is-on' : ''} onClick={() => switchMode('rain')}>
+              Weather
             </button>
           </div>
           <input type="hidden" name="mode" value={mode} />
 
-          {crewMode ? (
+          {rainMode ? (
+            <>
+              <fieldset className="adm-fieldset">
+                <legend className="adm-field-label">Rain day</legend>
+                <div className="adm-chips">
+                  <button
+                    type="button"
+                    className={rainAction === 'add' ? 'adm-chip is-on' : 'adm-chip'}
+                    aria-pressed={rainAction === 'add'}
+                    onClick={() => setRainAction('add')}
+                  >
+                    Rained out
+                  </button>
+                  <button
+                    type="button"
+                    className={rainAction === 'clear' ? 'adm-chip is-on' : 'adm-chip'}
+                    aria-pressed={rainAction === 'clear'}
+                    onClick={() => setRainAction('clear')}
+                  >
+                    Take rain off
+                  </button>
+                </div>
+                <input type="hidden" name="rain_action" value={rainAction} />
+              </fieldset>
+              <label className="adm-field">
+                <span className="adm-field-label">Which jobs</span>
+                <select name="rain_job" defaultValue="all">
+                  <option value="all">Every job that day</option>
+                  {jobs.map((j) => (
+                    <option key={j.id} value={j.id}>{j.name}</option>
+                  ))}
+                </select>
+                <span className="adm-field-hint">
+                  {rainAction === 'add'
+                    ? 'The job turns red on the calendar on those days. Crew bookings and job dates stay as they are.'
+                    : 'Every job takes off all rain marked on those days. One job takes off only its own.'}
+                </span>
+              </label>
+            </>
+          ) : crewMode ? (
             <>
               <label className="adm-field">
                 <span className="adm-field-label">Crew <span className="adm-req">*</span></span>
@@ -278,7 +326,9 @@ export default function CalendarScheduler({
                 {crewMode ? 'Book crew' : 'Save dates'}
               </button>
             ) : (
-              <SubmitButton pendingLabel="Saving…">{crewMode ? 'Book crew' : 'Save dates'}</SubmitButton>
+              <SubmitButton pendingLabel="Saving…">
+                {rainMode ? (rainAction === 'add' ? 'Mark rain day' : 'Take rain off') : crewMode ? 'Book crew' : 'Save dates'}
+              </SubmitButton>
             )}
           </div>
         </form>

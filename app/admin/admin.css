@@ -1689,3 +1689,13 @@ a.adm-row:hover {
 .adm-jobcard-quick > summary::-webkit-details-marker { display: none; }
 .adm-jobcard-quick-form { display: grid; gap: 0.6rem; padding: 0.8rem 0.9rem; margin-top: 0.3rem; background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: 0.9rem; }
 .adm-jobcard-quick-form .adm-field { margin-bottom: 0; }
+
+/* Rain days (Dec 17): Weather tab in the Schedule pop-up, red on the calendar */
+.adm .adm-seg.adm-seg-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.adm .adm-cal-bar-job.adm-cal-bar-hasrain { background-repeat: no-repeat; }
+.adm .adm-cal-bar-job.adm-cal-bar-rain,
+.adm a.adm-cal-bar-job.adm-cal-bar-rain { background: #d93025; color: #fff; box-shadow: inset 3px 0 0 #a50e0e; }
+.adm .adm-cal-bar-job.adm-cal-bar-rain .adm-cal-bar-note { color: #fff; }
+.adm-cal-day-rain { background: rgba(217, 48, 37, 0.07); }
+.adm-cal-rain-tag { display: inline-block; vertical-align: middle; margin-left: 0.25rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #d93025; line-height: 1; }
+.adm-cal-key-rain { background: #d93025; }
