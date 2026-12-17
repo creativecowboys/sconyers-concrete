@@ -1678,3 +1678,4 @@ a.adm-row:hover {
 .adm-cal-ro .adm-cal-day { cursor: default; }
 .adm-cal-ro .adm-cal-day:hover { background: transparent; }
 .adm-cal-ro .adm-cal-plus { display: none; }
+.adm-dates-clear { margin-top: 0.6rem; }

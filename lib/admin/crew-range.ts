@@ -75,3 +75,27 @@ export function planCrewRange(rows: CrewRow[], from: string, to: string): RangeP
   const addDates = everyDay(from, to).filter((d) => !kept.has(d))
   return { deleteIds, addDates }
 }
+
+export type ClearPlan = {
+  /** rows that start today or later: gone */
+  deleteIds: string[]
+  /** range rows that started before today and run into it: end them yesterday */
+  trim: { id: string; ends_on: string }[]
+}
+
+/**
+ * Clearing a job's dates (Dave, Dec 17: "remove the date, and keep the job
+ * active on the job board, but not go on the home page calendar"). Every
+ * crew's days on the job from today on come off; days already worked stay,
+ * because they are the billing recap.
+ */
+export function planClearFrom(rows: CrewRow[], today: string): ClearPlan {
+  const yesterday = new Date(toUtc(today) - DAY_MS).toISOString().slice(0, 10)
+  const deleteIds: string[] = []
+  const trim: { id: string; ends_on: string }[] = []
+  for (const row of rows) {
+    if (row.starts_on >= today) deleteIds.push(row.id)
+    else if (row.ends_on && row.ends_on >= today) trim.push({ id: row.id, ends_on: yesterday })
+  }
+  return { deleteIds, trim }
+}

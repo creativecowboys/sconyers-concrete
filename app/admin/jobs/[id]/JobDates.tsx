@@ -5,7 +5,7 @@ import Icon from '../../_components/Icons'
 import SubmitButton from '../../_components/SubmitButton'
 import { formatDate } from '@/lib/admin/format'
 import { shiftDays, spanDates } from '@/lib/admin/span'
-import { updateJobDates } from '../actions'
+import { clearJobDates, updateJobDates } from '../actions'
 
 /**
  * The DATES row on the job page, with a pencil beside it (Dave, Dec 17: "a
@@ -64,6 +64,7 @@ export default function JobDates({
   }
 
   return (
+    <>
     <form
       action={updateJobDates}
       className="adm-dates-edit"
@@ -126,5 +127,20 @@ export default function JobDates({
         </button>
       </div>
     </form>
+    {start || end ? (
+      // Clear dates (Dave, Dec 17): the job stays on the job board but comes
+      // off the calendar. Its own form, so the date fields' "required" don't block it.
+      <form action={clearJobDates} className="adm-dates-clear">
+        <input type="hidden" name="id" value={jobId} />
+        <SubmitButton
+          className="adm-btn adm-btn-sm"
+          pendingLabel="Clearing…"
+          confirm="Clear this job's dates? It stays on the job board but comes off the calendar. Any crew days booked on it from today on are removed; days already worked stay for billing."
+        >
+          Clear dates (keep the job, take it off the calendar)
+        </SubmitButton>
+      </form>
+    ) : null}
+    </>
   )
 }

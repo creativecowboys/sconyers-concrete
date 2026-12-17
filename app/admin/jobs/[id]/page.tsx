@@ -68,6 +68,8 @@ export default async function JobDetailPage({
   const datesProblem = first(search.dates_error)
   // Set by the notes pencil when it could not save.
   const notesProblem = first(search.notes_error)
+  // Set by Clear dates under the date pencil.
+  const datesCleared = first(search.dates_cleared)
 
   // RLS already limits the field to their own rows, so these queries are safe
   // to run for both roles without a role branch.
@@ -172,7 +174,16 @@ export default async function JobDetailPage({
         </div>
       ) : null}
 
-      {notesProblem ? (
+      {datesCleared ? (
+        <div className={`adm-note ${datesCleared === 'yes' ? 'adm-note-ok' : 'adm-note-warn'} adm-mb`}>
+          <strong>Dates cleared.</strong> The job stays on the job board and is off the calendar.
+          {datesCleared === 'yes'
+            ? ' Crew days already worked are kept for billing.'
+            : ' Some crew days from today on did not come off. Remove them on the Crews page.'}
+        </div>
+      ) : null}
+
+            {notesProblem ? (
         <div className="adm-note adm-note-warn adm-mb">
           <strong>The notes did not save.</strong> Try the pencil again.
         </div>

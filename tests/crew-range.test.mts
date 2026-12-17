@@ -35,3 +35,19 @@ test('a range row straddling the new dates is replaced by single days inside the
   const plan = planCrewRange([{ id: 'a', starts_on: '2026-12-14', ends_on: '2026-12-18' }], '2026-12-16', '2026-12-19')
   assert.deepEqual(plan, { deleteIds: ['a'], addDates: ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19'] })
 })
+
+test('planClearFrom drops today on and keeps days worked', async () => {
+  const { planClearFrom } = await import('../lib/admin/crew-range.ts')
+  const plan = planClearFrom(
+    [
+      { id: 'past', starts_on: '2026-12-15', ends_on: null },
+      { id: 'today', starts_on: '2026-12-17', ends_on: null },
+      { id: 'later', starts_on: '2026-12-20', ends_on: '2026-12-22' },
+      { id: 'across', starts_on: '2026-12-14', ends_on: '2026-12-19' },
+      { id: 'done-range', starts_on: '2026-12-10', ends_on: '2026-12-16' },
+    ],
+    '2026-12-17'
+  )
+  assert.deepEqual(plan.deleteIds, ['today', 'later'])
+  assert.deepEqual(plan.trim, [{ id: 'across', ends_on: '2026-12-16' }])
+})

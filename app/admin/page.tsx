@@ -116,8 +116,8 @@ export default async function AdminHome({
   const calendarDays = gridDays(windowDays[0], windowDays[29])
   // Crew logins get the same calendar, to look at only (Dave, Dec 17).
   const [calendarItems, picker] = office
-    ? await Promise.all([loadCalendar(supabase, calendarDays), loadPicker(supabase)])
-    : [await loadCalendar(supabase, calendarDays), { crews: [], jobs: [] }]
+    ? await Promise.all([loadCalendar(supabase, calendarDays, today), loadPicker(supabase)])
+    : [await loadCalendar(supabase, calendarDays, today), { crews: [], jobs: [] }]
   const schedNote = office ? scheduleNote(params) : null
 
   const docs = (docsResult.data ?? []) as DocumentRow[]
@@ -197,7 +197,8 @@ export default async function AdminHome({
  */
 async function loadCalendar(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  days: string[]
+  days: string[],
+  today: string
 ): Promise<CalItem[]> {
   const first = days[0]
   const last = days[days.length - 1]
@@ -209,7 +210,7 @@ async function loadCalendar(
       .limit(200),
     supabase
       .from('crew_events')
-      .select('id, crew_id, job_id, title, starts_on, ends_on, crews(name), jobs(name)')
+      .select('id, crew_id, job_id, title, starts_on, ends_on, crews(name), jobs(name, start_date)')
       .lte('starts_on', last)
       .or(`ends_on.gte.${first},starts_on.gte.${first}`)
       .limit(3000),
@@ -234,8 +235,13 @@ async function loadCalendar(
     starts_on: string
     ends_on: string | null
     crews: { name: string } | null
-    jobs: { name: string } | null
-  }[]).map((row) => ({
+    jobs: { name: string; start_date: string | null } | null
+  }[]).filter(
+    // A job whose dates were cleared (Dave, Dec 17: "keep the job active on
+    // the job board, but not go on the home page calendar") keeps its days
+    // already worked for billing; they stay off the greyed days before today.
+    (row) => !(row.jobs && !row.jobs.start_date && (row.ends_on ?? row.starts_on) < today)
+  ).map((row) => ({
     id: row.id,
     crew_id: row.crew_id,
     crew_name: row.crews?.name ?? 'Crew',

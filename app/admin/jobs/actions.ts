@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireOffice } from '@/lib/admin/auth'
 import { type ScheduleKey } from '@/lib/admin/crew-schedule'
+import { planClearFrom, type CrewRow } from '@/lib/admin/crew-range'
+import { todayInGeorgia } from '@/lib/admin/format'
 import { syncCrewSchedule, type ScheduleOutcome } from '@/lib/admin/job-schedule-sync'
 import { dollarsToCents, parsePercent } from '@/lib/admin/money'
 import { JOB_STATUSES, JOB_TYPES, type JobStatus, type JobType } from '@/lib/admin/types'
@@ -194,6 +196,61 @@ export async function updateJobDates(formData: FormData) {
   revalidatePath('/admin/crews')
   revalidatePath('/admin/schedule')
   redirect(detailUrl(id, outcome))
+}
+
+/**
+ * "Clear dates" under the date pencil (Dave, Dec 17: "remove the date, and
+ * keep the job active on the job board, but not go on the home page
+ * calendar"). The job keeps its status, so it stays on the job board. Every
+ * crew's days on it from today on are removed so nothing of it is left on the
+ * calendar; days already worked stay as the billing recap. The button asks
+ * first. Office only.
+ */
+export async function clearJobDates(formData: FormData) {
+  await requireOffice()
+  const id = text(formData, 'id')
+  if (!id) redirect('/admin/jobs')
+
+  const supabase = await createClient()
+  const { data: rows, error: readError } = await supabase
+    .from('crew_events')
+    .select('id, starts_on, ends_on')
+    .eq('job_id', id)
+    .limit(5000)
+  if (readError) {
+    console.error('[admin/jobs] clear dates read failed:', readError.message)
+    redirect(`/admin/jobs/${id}?dates_error=save`)
+  }
+  const plan = planClearFrom((rows ?? []) as CrewRow[], todayInGeorgia())
+
+  const { error } = await supabase.from('jobs').update({ start_date: null, end_date: null }).eq('id', id)
+  if (error) {
+    console.error('[admin/jobs] clear dates failed:', error.message)
+    redirect(`/admin/jobs/${id}?dates_error=save`)
+  }
+
+  let failed = false
+  for (let i = 0; i < plan.deleteIds.length; i += 200) {
+    const { error: delError } = await supabase.from('crew_events').delete().in('id', plan.deleteIds.slice(i, i + 200))
+    if (delError) {
+      console.error('[admin/jobs] clear dates bookings failed:', delError.message)
+      failed = true
+    }
+  }
+  for (const row of plan.trim) {
+    const { error: trimError } = await supabase.from('crew_events').update({ ends_on: row.ends_on }).eq('id', row.id)
+    if (trimError) {
+      console.error('[admin/jobs] clear dates trim failed:', trimError.message)
+      failed = true
+    }
+  }
+
+  revalidatePath('/admin')
+  revalidatePath('/admin/jobs')
+  revalidatePath(`/admin/jobs/${id}`)
+  revalidatePath('/admin/crews')
+  revalidatePath('/admin/schedule')
+  redirect(`/admin/jobs/${id}?dates_cleared=${failed ? 'partly' : 'yes'}`)
 }
 
 /**
