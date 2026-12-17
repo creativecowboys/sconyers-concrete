@@ -211,18 +211,22 @@ export async function addCrewLogin(formData: FormData) {
     redirect('/admin/crews?error=login-office#logins')
   }
 
+  const crewId = uuidOrNull(text(formData, 'crew_id'))
   const { error } = await supabase
     .from('admin_invites')
-    .upsert({ email, role: 'field', full_name: fullName, ...(phone ? { phone } : {}) }, { onConflict: 'email' })
+    .upsert(
+      { email, role: 'field', full_name: fullName, ...(phone ? { phone } : {}), ...(crewId ? { crew_id: crewId } : {}) },
+      { onConflict: 'email' }
+    )
   if (error) {
     console.error('[admin/crews] add crew login failed:', error.message)
-    redirect(`/admin/crews?error=${error.code === '23505' ? 'phone-taken' : phone && /phone/i.test(error.message) ? 'phone-db' : 'login-save'}#logins`)
+    redirect(`/admin/crews?error=${error.code === '23505' ? 'phone-taken' : phone && /phone/i.test(error.message) ? 'phone-db' : crewId && /crew_id/.test(error.message) ? 'crew-db' : 'login-save'}#logins`)
   }
   // Someone removed earlier and added back: let them in again.
   if (profile) {
     const { error: wake } = await supabase
       .from('profiles')
-      .update({ active: true, ...(fullName ? { full_name: fullName } : {}) })
+      .update({ active: true, ...(fullName ? { full_name: fullName } : {}), ...(crewId ? { crew_id: crewId } : {}) })
       .eq('email', email)
       .eq('role', 'field')
     if (wake) console.error('[admin/crews] reactivate crew login failed:', wake.message)
@@ -282,3 +286,33 @@ export async function setLoginPhone(formData: FormData) {
   revalidatePath('/admin/crews')
   redirect(`/admin/crews?phone=${phone ? 'saved' : 'cleared'}&who=${encodeURIComponent(email)}#phones`)
 }
+
+function uuidOrNull(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : null
+}
+
+/**
+ * Which crew a crew login belongs to (Dave, Dec 17: "if they sign in as a crew
+ * just see their stuff"). Sets it on the allowlist, for their first sign-in,
+ * and on their account if they have signed in already. Field logins only.
+ */
+export async function setLoginCrew(formData: FormData) {
+  await requireOffice()
+  const email = cleanEmail(formData)
+  if (!email) redirect('/admin/crews#logins')
+  const crewId = uuidOrNull(text(formData, 'crew_id'))
+
+  const supabase = await createClient()
+  const [{ error: inviteError }, { error: profileError }] = await Promise.all([
+    supabase.from('admin_invites').update({ crew_id: crewId }).eq('email', email).eq('role', 'field'),
+    supabase.from('profiles').update({ crew_id: crewId }).eq('email', email).eq('role', 'field'),
+  ])
+  const problem = inviteError ?? profileError
+  if (problem) {
+    console.error('[admin/crews] set login crew failed:', problem.message)
+    redirect(`/admin/crews?error=${/crew_id/.test(problem.message) ? 'crew-db' : 'login-save'}#logins`)
+  }
+  revalidatePath('/admin/crews')
+  redirect(`/admin/crews?login=crew&who=${encodeURIComponent(email)}#logins`)
+}
+

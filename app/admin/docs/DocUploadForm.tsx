@@ -32,8 +32,16 @@ type Status =
  * is editable; with several, each file is titled from its filename (rename
  * later is not built yet — name the files the way the crew would look for them).
  */
-export default function DocUploadForm({ profileId }: { profileId: string }) {
+export default function DocUploadForm({
+  profileId,
+  jobs = [],
+}: {
+  profileId: string
+  /** Jobs a drawing can be filed under (Dec 17). */
+  jobs?: { id: string; name: string }[]
+}) {
   const router = useRouter()
+  const [jobId, setJobId] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [title, setTitle] = useState('')
   // Once someone has typed a title, picking a different file must not wipe it.
@@ -75,6 +83,7 @@ export default function DocUploadForm({ profileId }: { profileId: string }) {
       mime_type: file.type || null,
       size_bytes: file.size,
       original_name: file.name,
+      job_id: jobId || null,
     })
 
     if (!result.ok) {
@@ -130,7 +139,7 @@ export default function DocUploadForm({ profileId }: { profileId: string }) {
                   ? `${status.outcomes.find((o) => o.ok)!.name} is in the folder.`
                   : `${status.outcomes.filter((o) => o.ok).length} files are in the folder.`}
               </strong>{' '}
-              Everyone signed in can open them now.
+              {jobId ? 'The crews on that job can open them now.' : 'Everyone signed in can open them now.'}
             </div>
           ) : null}
           {status.outcomes
@@ -179,6 +188,23 @@ export default function DocUploadForm({ profileId }: { profileId: string }) {
             Drawing set too big? Export it at a lower resolution, or split it into a few PDFs.
           </p>
         ) : null}
+
+        <label className="adm-field">
+          <span className="adm-field-label">
+            Job
+            <span className="adm-field-hint">
+              Only the crews on that job see it. Leave it on no job for files everyone needs.
+            </span>
+          </span>
+          <select value={jobId} onChange={(event) => setJobId(event.target.value)}>
+            <option value="">No job (everyone sees it)</option>
+            {jobs.map((job) => (
+              <option key={job.id} value={job.id}>
+                {job.name}
+              </option>
+            ))}
+          </select>
+        </label>
 
         {files.length <= 1 ? (
           <label className="adm-field">

@@ -641,3 +641,54 @@ export async function removeJobRange(formData: FormData) {
   refreshJob(id)
   redirect(`/admin/jobs/${id}?${failed ? 'range_error=trim' : 'range_removed=1'}#dates`)
 }
+
+/**
+ * Clears a finished job's drawings out of Docs (Dave, Dec 17: "when a job is
+ * done, or complete. can we purge the docs, but keep all the notes, and see
+ * the crews. what days they worked"). Only drawings filed under this job go;
+ * its notes, scope, crew days, photos and change orders all stay. The page
+ * asks first and says how many files will go. Office only, complete jobs only.
+ */
+export async function purgeJobDrawings(formData: FormData) {
+  await requireOffice()
+  const id = String(formData.get('id') ?? '')
+  if (!id) redirect('/admin/jobs')
+  const back = `/admin/jobs/${id}`
+
+  const supabase = await createClient()
+  const { data: job } = await supabase.from('jobs').select('status').eq('id', id).maybeSingle<{ status: string }>()
+  if (!job) redirect('/admin/jobs')
+  if (job.status !== 'complete') redirect(`${back}?purge_error=not-complete`)
+
+  const { data: docs, error } = await supabase
+    .from('documents')
+    .select('id, storage_path')
+    .eq('job_id', id)
+    .limit(2000)
+  if (error) {
+    console.error('[admin/jobs] purge drawings read failed:', error.message)
+    redirect(`${back}?purge_error=read`)
+  }
+  const rows = (docs ?? []) as { id: string; storage_path: string }[]
+  if (!rows.length) redirect(`${back}?purged=0`)
+
+  const paths = rows.map((row) => row.storage_path).filter(Boolean)
+  for (let i = 0; i < paths.length; i += 100) {
+    const { error: fileError } = await supabase.storage.from('docs').remove(paths.slice(i, i + 100))
+    // A missing file should not keep its row in the folder.
+    if (fileError) console.error('[admin/jobs] purge drawings files failed:', fileError.message)
+  }
+  const { error: rowError, count } = await supabase
+    .from('documents')
+    .delete({ count: 'exact' })
+    .in('id', rows.map((row) => row.id))
+  if (rowError) {
+    console.error('[admin/jobs] purge drawings rows failed:', rowError.message)
+    redirect(`${back}?purge_error=delete`)
+  }
+
+  revalidatePath('/admin/docs')
+  revalidatePath('/admin')
+  revalidatePath(back)
+  redirect(`${back}?purged=${count ?? rows.length}`)
+}

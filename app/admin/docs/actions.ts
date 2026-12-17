@@ -5,6 +5,7 @@ import { displayName, requireOffice, requireProfile } from '@/lib/admin/auth'
 import { DOC_MAX_BYTES, DOC_MAX_LABEL, isAllowedDoc } from '@/lib/admin/docs'
 import { DOCS_BUCKET } from '@/lib/supabase/env'
 import { createClient } from '@/lib/supabase/server'
+import { crewScope } from '@/lib/admin/crew-scope'
 
 export type RecordDocumentInput = {
   title: string
@@ -12,6 +13,8 @@ export type RecordDocumentInput = {
   mime_type: string | null
   size_bytes: number
   original_name: string
+  /** The job the drawing belongs to (Dec 17); null = shared with everyone. */
+  job_id?: string | null
 }
 
 export type RecordDocumentResult = { ok: true } | { ok: false; message: string }
@@ -46,6 +49,12 @@ export async function recordDocument(input: RecordDocumentInput): Promise<Record
   }
 
   const supabase = await createClient()
+  const jobId = typeof input.job_id === 'string' && /^[0-9a-f-]{36}$/i.test(input.job_id) ? input.job_id : null
+  // A crew login can only file drawings under its own crew's jobs.
+  if (jobId) {
+    const scope = await crewScope(supabase, profile)
+    if (scope && !scope.jobIds.includes(jobId)) return { ok: false, message: 'That job is not one of yours' }
+  }
   const { error } = await supabase.from('documents').insert({
     title,
     storage_path: path,
@@ -54,9 +63,18 @@ export async function recordDocument(input: RecordDocumentInput): Promise<Record
     original_name: originalName,
     uploaded_by: profile.id,
     uploaded_by_name: displayName(profile),
+    ...(jobId ? { job_id: jobId } : {}),
   })
 
-  if (error) return { ok: false, message: error.message }
+  if (error) {
+    if (jobId && /job_id/.test(error.message)) {
+      return {
+        ok: false,
+        message: 'filing a drawing under a job needs a one-time database update. Upload it with no job for now, or ask Creative Cowboys',
+      }
+    }
+    return { ok: false, message: error.message }
+  }
 
   revalidatePath('/admin/docs')
   revalidatePath('/admin')

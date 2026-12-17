@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { requireProfile } from '@/lib/admin/auth'
 import { formatDate, todayInGeorgia } from '@/lib/admin/format'
 import { createClient } from '@/lib/supabase/server'
+import { crewScope } from '@/lib/admin/crew-scope'
 import UploadForm, { type JobOption } from './UploadForm'
 
 type Search = Record<string, string | string[] | undefined>
@@ -16,14 +17,17 @@ export default async function UploadPage({
   const jobParam = Array.isArray(params.job) ? params.job[0] : params.job
 
   const supabase = await createClient()
+  // A crew login picks from its own crew's jobs (Dave, Dec 17).
+  const scope = await crewScope(supabase, profile)
+  let jobQuery = supabase
+    .from('jobs')
+    .select('id, name')
+    .in('status', ['bidding', 'upcoming', 'active', 'on_hold'])
+    .order('name')
+  if (scope) jobQuery = jobQuery.in('id', scope.jobIds.length ? scope.jobIds : ['00000000-0000-0000-0000-000000000000'])
 
   const [{ data: jobs }, { data: recent }] = await Promise.all([
-    supabase
-      .from('jobs')
-      .select('id, name')
-      .in('status', ['bidding', 'upcoming', 'active', 'on_hold'])
-      .order('name')
-      .limit(300),
+    jobQuery.limit(300),
     supabase
       .from('media_items')
       .select('id, job_label, captured_on, media_type, google_status')

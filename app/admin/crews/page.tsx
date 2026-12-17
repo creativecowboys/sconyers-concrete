@@ -16,6 +16,7 @@ import {
   createCrew,
   addCrewLogin,
   setLoginPhone,
+  setLoginCrew,
   createCrewEvent,
   deleteCrewEvent,
   removeCrewLogin,
@@ -46,6 +47,7 @@ const ERRORS: Record<string, string> = {
   'login-email': 'Type a full email address for the crew login.',
   'login-office': 'That email is an office login, so it stays as it is. Use another email for the crew login.',
   'login-save': 'The crew login did not save. Try again.',
+  'crew-db': 'Linking a login to a crew needs a one-time database update first. Ask Creative Cowboys for it.',
 }
 
 /** Shown in the Sign-in phones section, next to the list. */
@@ -55,7 +57,7 @@ const PHONE_ERRORS: Record<string, string> = {
   'phone-db': 'Phones need a one-time database update before they can save. Ask Creative Cowboys for it.',
 }
 
-type LoginRow = { email: string; full_name: string | null; signedIn: boolean }
+type LoginRow = { email: string; full_name: string | null; signedIn: boolean; crewId?: string | null }
 
 /** "08:00:00" → "8:00 AM". */
 function clockLabel(time: string | null) {
@@ -140,6 +142,19 @@ export default async function CrewsPage({
   for (const [email, p] of profileByEmail) {
     if (p.active && !logins.has(email)) logins.set(email, { email: p.email, full_name: p.full_name, signedIn: true })
   }
+  // Which crew each login belongs to (Dec 17). Needs the database update;
+  // until then the column is missing and every login shows as not linked.
+  const [{ data: inviteCrews, error: crewColError }, { data: profileCrews }] = await Promise.all([
+    supabase.from('admin_invites').select('email, crew_id').eq('role', 'field').limit(500),
+    supabase.from('profiles').select('email, crew_id').eq('role', 'field').limit(500),
+  ])
+  const crewOf = new Map<string, string | null>()
+  for (const row of (profileCrews ?? []) as { email: string; crew_id: string | null }[]) crewOf.set(row.email.toLowerCase(), row.crew_id)
+  for (const row of (inviteCrews ?? []) as { email: string; crew_id: string | null }[]) {
+    if (row.crew_id || !crewOf.has(row.email.toLowerCase())) crewOf.set(row.email.toLowerCase(), row.crew_id)
+  }
+  for (const [email, row] of logins) row.crewId = crewOf.get(email) ?? null
+  const crewLinkReady = !crewColError
   const loginList = [...logins.values()].sort((a, b) =>
     (a.full_name || a.email).localeCompare(b.full_name || b.email)
   )
@@ -364,8 +379,10 @@ export default async function CrewsPage({
 
       <h2 className="adm-mt-lg adm-mb" id="logins">Crew logins</h2>
       <p className="adm-small adm-muted adm-mb">
-        A crew login sees the schedule (to look at only), the drawings in Docs
-        and photo upload. It does not see the job board or any billing. They
+        A crew login sees only its own crew: that crew&rsquo;s jobs and days on
+        the schedule (to look at only), the drawings for those jobs plus the
+        shared files in Docs, and photo upload. It does not see other crews,
+        the job board or any billing. Pick each login&rsquo;s crew below. They
         sign in at <strong>{origin}/admin/login</strong> with a code texted to
         the cell number you add here, or with a link sent to their email.
       </p>
@@ -374,6 +391,17 @@ export default async function CrewsPage({
         <div className="adm-note adm-note-ok adm-mb">
           <strong>{loginWho || 'That email'} can sign in now.</strong> Send them
           the sign-in page: {origin}/admin/login
+        </div>
+      ) : null}
+      {loginNote === 'crew' ? (
+        <div className="adm-note adm-note-ok adm-mb">
+          Saved. {loginWho || 'That login'} now sees only that crew&rsquo;s work.
+        </div>
+      ) : null}
+      {!crewLinkReady ? (
+        <div className="adm-note adm-note-warn adm-mb">
+          Linking logins to a crew needs a one-time database update first. Until
+          then a crew login sees an empty schedule.
         </div>
       ) : null}
       {loginNote === 'removed' ? (
@@ -394,6 +422,23 @@ export default async function CrewsPage({
                   <span className="adm-badge">{login.signedIn ? 'Has signed in' : 'Not signed in yet'}</span>
                 </div>
                 {login.full_name ? <div className="adm-row-meta">{login.email}</div> : null}
+                <form action={setLoginCrew} className="adm-mt adm-login-crew">
+                  <input type="hidden" name="email" value={login.email} />
+                  <label className="adm-field">
+                    <span className="adm-field-label">Crew</span>
+                    <select name="crew_id" defaultValue={login.crewId ?? ''}>
+                      <option value="">Not linked (sees no jobs)</option>
+                      {crewList.filter((c) => c.active || c.id === login.crewId).map((crew) => (
+                        <option key={crew.id} value={crew.id}>
+                          {crew.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <SubmitButton className="adm-btn adm-btn-sm" pendingLabel="Saving…">
+                    Save crew
+                  </SubmitButton>
+                </form>
                 <form action={removeCrewLogin} className="adm-mt">
                   <input type="hidden" name="email" value={login.email} />
                   <SubmitButton
@@ -420,6 +465,17 @@ export default async function CrewsPage({
         <label className="adm-field">
           <span className="adm-field-label">Name</span>
           <input type="text" name="full_name" placeholder="Who it is" autoComplete="off" />
+        </label>
+        <label className="adm-field">
+          <span className="adm-field-label">Crew</span>
+          <select name="crew_id" defaultValue="">
+            <option value="">Pick later</option>
+            {crewList.filter((c) => c.active).map((crew) => (
+              <option key={crew.id} value={crew.id}>
+                {crew.name}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="adm-field">
           <span className="adm-field-label">Cell phone (to sign in by text)</span>

@@ -8,6 +8,8 @@ export type Profile = {
   full_name: string | null
   role: Role
   active: boolean
+  /** The crew a crew login belongs to (Dec 17). Null for the office. */
+  crew_id?: string | null
 }
 
 export const JOB_STATUSES = [
@@ -158,6 +160,8 @@ export type DocumentRow = {
   uploaded_by: string | null
   uploaded_by_name: string | null
   created_at: string
+  /** The job the drawing belongs to (Dec 17); null = shared with everyone. */
+  job_id?: string | null
 }
 
 export const CHANGE_ORDER_STATUSES = ['new', 'acknowledged', 'handled'] as const

@@ -7,8 +7,9 @@ import type { DocumentRow } from '@/lib/admin/types'
  * new tab, so the existing `.adm a.adm-row { color: inherit }` keeps it ink
  * rather than link-red. Falls back to a plain box when there is no URL to give.
  */
-export default function DocRow({ doc, url }: { doc: DocumentRow; url?: string }) {
+export default function DocRow({ doc, url, jobName }: { doc: DocumentRow; url?: string; jobName?: string | null }) {
   const meta = [
+    jobName ? `Job: ${jobName}` : null,
     formatBytes(doc.size_bytes),
     doc.uploaded_by_name ? `by ${doc.uploaded_by_name}` : null,
     formatDateTime(doc.created_at),

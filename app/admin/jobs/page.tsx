@@ -19,7 +19,6 @@ export default async function JobsPage({
   // Office only: crew logins don't see the job board or billing (Dave, Dec 17).
   const profile = await requireOffice()
   const params = await searchParams
-  const showAll = (Array.isArray(params.all) ? params.all[0] : params.all) === '1'
   const deleted = Array.isArray(params.deleted) ? params.deleted[0] : params.deleted
   const bookingsLeft = (Array.isArray(params.bookings_left) ? params.bookings_left[0] : params.bookings_left) === '1'
   const one = (key: string) => (Array.isArray(params[key]) ? params[key]?.[0] : params[key]) as string | undefined
@@ -30,20 +29,27 @@ export default async function JobsPage({
   const added = Number(one('added'))
 
   const supabase = await createClient()
-  let request = supabase
-    .from('jobs')
-    .select(JOB_COLUMNS)
-    .order('status')
-    .order('start_date', { ascending: false, nullsFirst: false })
-    .limit(200)
-
-  if (!showAll) request = request.in('status', ['bidding', 'upcoming', 'active', 'on_hold'])
-
-  const [{ data, error }, { data: crewRows }] = await Promise.all([
-    request,
+  // Open jobs up top; finished jobs drop into the Archive at the bottom (Dave,
+  // Dec 17), notes and crew days kept.
+  const [{ data, error }, { data: doneRows }, { data: crewRows }] = await Promise.all([
+    supabase
+      .from('jobs')
+      .select(JOB_COLUMNS)
+      .neq('status', 'complete')
+      .order('status')
+      .order('start_date', { ascending: false, nullsFirst: false })
+      .limit(200),
+    supabase
+      .from('jobs')
+      .select(JOB_COLUMNS)
+      .eq('status', 'complete')
+      .order('end_date', { ascending: false, nullsFirst: false })
+      .limit(200),
     supabase.from('crews').select('id, name, active').order('name'),
   ])
-  const jobs = (data ?? []) as Job[]
+  const openJobs = (data ?? []) as Job[]
+  const archived = (doneRows ?? []) as Job[]
+  const jobs = [...openJobs, ...archived]
   const today = todayInGeorgia()
   // Extra stretches of dates (job_date_ranges, Dec 17).
   const { byJob: moreDates } = await readRanges(supabase, jobs.map((j) => j.id))
@@ -125,25 +131,25 @@ export default async function JobsPage({
 
       <div className="adm-card adm-mb">
         <JobJump jobs={jobs.map((job) => ({ id: job.id, name: job.name }))} />
-        <div className="adm-btn-row adm-mt">
-          <Link
-            href={showAll ? '/admin/jobs' : '/admin/jobs?all=1'}
-            className="adm-btn adm-btn-sm"
-          >
-            {showAll ? 'Hide finished jobs' : 'Show finished jobs'}
-          </Link>
-        </div>
+        {archived.length ? (
+          <div className="adm-btn-row adm-mt">
+            <Link href="/admin/jobs?archive=1#archive" className="adm-btn adm-btn-sm">
+              Archive ({archived.length})
+            </Link>
+          </div>
+        ) : null}
       </div>
 
       {error ? (
         <div className="adm-note adm-note-bad">
           <strong>Could not load jobs.</strong> {error.message}
         </div>
-      ) : jobs.length === 0 ? (
+      ) : openJobs.length === 0 ? (
         <div className="adm-empty">
           {profile.role === 'office' ? (
             <>
-              No jobs yet. <Link href="/admin/jobs/new">Add the first one.</Link>
+              {archived.length ? 'No open jobs. ' : 'No jobs yet. '}
+              <Link href="/admin/jobs/new">{archived.length ? 'Add a new one.' : 'Add the first one.'}</Link>
             </>
           ) : (
             <>No jobs on the board yet. The office adds them.</>
@@ -151,7 +157,7 @@ export default async function JobsPage({
         </div>
       ) : (
         <div className="adm-jobcards">
-          {jobs.map((job) => (
+          {openJobs.map((job) => (
             <div key={job.id} id={`job-${job.id}`} className="adm-jobcard-wrap">
               <JobCard
                 job={job}
@@ -174,6 +180,30 @@ export default async function JobsPage({
           ))}
         </div>
       )}
+
+      {archived.length ? (
+        <details className="adm-archive adm-mt-lg" id="archive" open={one('archive') === '1' || one('all') === '1'}>
+          <summary>
+            <span className="adm-archive-title">Archive</span>
+            <span className="adm-muted">
+              {archived.length} finished {archived.length === 1 ? 'job' : 'jobs'}. Notes and crew days are kept.
+            </span>
+          </summary>
+          <div className="adm-jobcards adm-mt">
+            {archived.map((job) => (
+              <div key={job.id} id={`job-${job.id}`} className="adm-jobcard-wrap">
+                <JobCard
+                  job={job}
+                  today={today}
+                  crewName={crewLabel(job)}
+                  lastDay={lastWorkDay(job, moreDates.get(job.id) ?? [])}
+                  moreRanges={moreDates.get(job.id)?.length ?? 0}
+                />
+              </div>
+            ))}
+          </div>
+        </details>
+      ) : null}
     </>
   )
 }

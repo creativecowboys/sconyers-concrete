@@ -20,6 +20,8 @@ import SovEditor from '../SovEditor'
 import { jobDeleteCounts } from '@/lib/admin/job-delete'
 import CrewDaysRecap from './CrewDaysRecap'
 import DeleteJob from './DeleteJob'
+import SubmitButton from '../../_components/SubmitButton'
+import { purgeJobDrawings } from '../actions'
 import JobDates from './JobDates'
 import JobNotes from './JobNotes'
 import { readScope } from '@/lib/admin/job-scope'
@@ -138,6 +140,16 @@ export default async function JobDetailPage({
     ...(job.crew_id ? [job.crew_id] : []),
   ]).size
 
+  // A finished job's drawings (Dave, Dec 17): offered for deleting, never
+  // deleted without the button. Needs documents.job_id (Dec 17 database
+  // update); until then no drawing belongs to a job.
+  const { count: drawingCount, error: drawingError } = job.status === 'complete'
+    ? await supabase.from('documents').select('id', { count: 'exact', head: true }).eq('job_id', id)
+    : { count: 0, error: null }
+  const drawingsLeft = drawingError ? 0 : drawingCount ?? 0
+  const purged = first(search.purged)
+  const purgeProblem = first(search.purge_error)
+
   const location = [job.address, job.city, job.county && `${job.county} County`]
     .filter(Boolean)
     .join(', ')
@@ -222,6 +234,38 @@ export default async function JobDetailPage({
             ? `The crews on this job are booked for ${rangeBooked} more crew-day${rangeBooked === 1 ? '' : 's'}.`
             : 'No crew days were added.'}{' '}
           The days in between stay off the calendar.
+        </div>
+      ) : null}
+      {purged !== undefined ? (
+        <div className="adm-note adm-note-ok adm-mb">
+          {Number(purged) > 0
+            ? `${purged} ${Number(purged) === 1 ? 'drawing' : 'drawings'} deleted. The notes and crew days are kept.`
+            : 'There were no drawings filed under this job.'}
+        </div>
+      ) : null}
+      {purgeProblem ? (
+        <div className="adm-note adm-note-warn adm-mb">
+          {purgeProblem === 'not-complete'
+            ? 'Drawings can only be cleared once the job is marked Complete.'
+            : 'The drawings did not delete. Try again; if it keeps failing, tell Creative Cowboys.'}
+        </div>
+      ) : null}
+      {job.status === 'complete' && drawingsLeft > 0 ? (
+        <div className="adm-note adm-note-warn adm-mb adm-purge">
+          <span>
+            <strong>This job is complete.</strong> It still has {drawingsLeft}{' '}
+            {drawingsLeft === 1 ? 'drawing' : 'drawings'} in Docs. Deleting them keeps the notes, crew days and photos.
+          </span>
+          <form action={purgeJobDrawings}>
+            <input type="hidden" name="id" value={job.id} />
+            <SubmitButton
+              className="adm-btn adm-btn-sm"
+              pendingLabel="Deleting…"
+              confirm={`Delete ${drawingsLeft} ${drawingsLeft === 1 ? 'drawing' : 'drawings'} for ${job.name}? This can't be undone.`}
+            >
+              {`Delete ${drawingsLeft} ${drawingsLeft === 1 ? 'drawing' : 'drawings'}`}
+            </SubmitButton>
+          </form>
         </div>
       ) : null}
       {rangeRemoved ? (

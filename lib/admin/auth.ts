@@ -18,11 +18,22 @@ export async function getProfile(): Promise<Profile | null> {
   } = await supabase.auth.getUser()
   if (!user) return null
 
-  const { data } = await supabase
+  // crew_id needs the Dec 17 database update; until it is in, read without it
+  // so nobody is locked out.
+  const withCrew = await supabase
     .from('profiles')
-    .select('id, email, full_name, role, active')
+    .select('id, email, full_name, role, active, crew_id')
     .eq('id', user.id)
     .maybeSingle()
+  const data = withCrew.error
+    ? (
+        await supabase
+          .from('profiles')
+          .select('id, email, full_name, role, active')
+          .eq('id', user.id)
+          .maybeSingle()
+      ).data
+    : withCrew.data
 
   if (!data || !data.active) return null
   return data as Profile

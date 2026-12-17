@@ -3,6 +3,7 @@ import { requireProfile } from '@/lib/admin/auth'
 import { signDocumentUrls } from '@/lib/admin/docs-server'
 import type { DocumentRow } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
+import { crewScope, docsFilter } from '@/lib/admin/crew-scope'
 import DocRow from '../_components/DocRow'
 import SubmitButton from '../_components/SubmitButton'
 import DocUploadForm from './DocUploadForm'
@@ -21,13 +22,35 @@ export default async function DocsPage() {
   const office = profile.role === 'office'
 
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('documents')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(PAGE_SIZE)
+  // Crew logins see shared files and their own jobs' drawings (Dave, Dec 17).
+  const scope = await crewScope(supabase, profile)
+  const filter = docsFilter(scope)
+  const query = () =>
+    supabase.from('documents').select('*').order('created_at', { ascending: false }).limit(PAGE_SIZE)
+  let result = filter ? await query().or(filter) : await query()
+  // documents.job_id needs the Dec 17 database update; until then every file
+  // is shared, as before.
+  if (filter && result.error) result = await query()
+  const { data, error } = result
+
+  // Jobs a drawing can be filed under: open jobs for the office, the crew's
+  // own jobs for a crew login.
+  let jobQuery = supabase
+    .from('jobs')
+    .select('id, name')
+    .in('status', ['bidding', 'upcoming', 'active', 'on_hold'])
+    .order('name')
+  if (scope) jobQuery = jobQuery.in('id', scope.jobIds.length ? scope.jobIds : ['00000000-0000-0000-0000-000000000000'])
+  const { data: jobRows } = await jobQuery.limit(300)
+  const jobOptions = (jobRows ?? []) as { id: string; name: string }[]
 
   const docs = (data ?? []) as DocumentRow[]
+  // Names for the jobs the listed drawings belong to, finished jobs included.
+  const docJobIds = [...new Set(docs.map((d) => d.job_id).filter((id): id is string => Boolean(id)))]
+  const { data: docJobs } = docJobIds.length
+    ? await supabase.from('jobs').select('id, name').in('id', docJobIds)
+    : { data: [] }
+  const jobName = new Map(((docJobs ?? []) as { id: string; name: string }[]).map((j) => [j.id, j.name]))
   const signed = await signDocumentUrls(supabase, docs)
 
   return (
@@ -36,15 +59,15 @@ export default async function DocsPage() {
         <div>
           <h1>Docs</h1>
           <p>
-            A shared folder for the office and the crews — QR codes, forms,
-            anything worth having on a phone. Everyone signed in can see it and
-            add to it.
+            {office
+              ? 'A shared folder for the office and the crews: QR codes, forms, drawings. Pick a job for a drawing and only the crews on that job see it. With no job, everyone signed in sees it.'
+              : 'Drawings for your jobs, plus the shared files: QR codes, forms, anything worth having on a phone.'}
           </p>
         </div>
       </div>
 
       <h2 className="adm-mb">Upload a document</h2>
-      <DocUploadForm profileId={profile.id} />
+      <DocUploadForm profileId={profile.id} jobs={jobOptions} />
 
       <h2 className="adm-mt-lg adm-mb">On file</h2>
 
@@ -65,7 +88,7 @@ export default async function DocsPage() {
           <div className="adm-stack">
             {docs.map((doc) => (
               <div key={doc.id} className={office ? 'adm-doc adm-doc-office' : 'adm-doc'}>
-                <DocRow doc={doc} url={signed[doc.storage_path]} />
+                <DocRow doc={doc} url={signed[doc.storage_path]} jobName={doc.job_id ? jobName.get(doc.job_id) : null} />
                 {office ? (
                   <form action={deleteDocument} className="adm-doc-delete">
                     <input type="hidden" name="id" value={doc.id} />

@@ -1758,3 +1758,19 @@ a.adm-row:hover {
   margin-top: 0.5rem;
 }
 .adm-phone-edit input { flex: 1 1 auto; min-width: 0; max-width: 16rem; }
+
+/* Crew login → crew picker (Dec 17). */
+.adm-login-crew { display: flex; gap: 0.6rem; align-items: flex-end; flex-wrap: wrap; }
+.adm-login-crew .adm-field { margin: 0; flex: 1 1 14rem; }
+
+/* Finished jobs at the bottom of the job board (Dec 17). */
+.adm-archive { border-top: 1px solid var(--adm-line, #ddd); padding-top: 1rem; }
+.adm-archive > summary { cursor: pointer; display: flex; gap: 0.75rem; align-items: baseline; flex-wrap: wrap; list-style: none; padding: 0.5rem 0; }
+.adm-archive > summary::-webkit-details-marker { display: none; }
+.adm-archive > summary::before { content: '▸'; font-size: 0.9em; }
+.adm-archive[open] > summary::before { content: '▾'; }
+.adm-archive-title { font-size: 1.25rem; font-weight: 700; }
+.adm-archive .adm-jobcard { opacity: 0.85; }
+
+/* "Delete N drawings" on a finished job (Dec 17). */
+.adm-purge { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }

@@ -132,6 +132,12 @@ begin
   )
   on conflict (id) do nothing;
 
+  -- The crew a crew login belongs to (Dec 17). Read through jsonb so this still
+  -- runs on a database where admin_invites has no crew_id column yet.
+  if (to_jsonb(v_invite) ->> 'crew_id') is not null then
+    update public.profiles set crew_id = (to_jsonb(v_invite) ->> 'crew_id')::uuid where id = new.id;
+  end if;
+
   -- Someone who signs in by email first: put their phone on the account too,
   -- so a text-message sign-in later lands in the same account.
   if coalesce(new.phone, '') = '' and v_invite.phone is not null
@@ -866,6 +872,19 @@ create policy job_date_ranges_staff_read on public.job_date_ranges
 drop policy if exists job_date_ranges_office_write on public.job_date_ranges;
 create policy job_date_ranges_office_write on public.job_date_ranges
   for all to authenticated using (public.is_office()) with check (public.is_office());
+
+-- Crew logins belong to a crew (Dave, Dec 17: "the crews that log in, don't
+-- need to see what the other crews are doing. if they sign in as a crew just
+-- see their stuff"). The office picks the crew on the Crews page; a crew login
+-- with no crew sees no jobs.
+alter table public.admin_invites add column if not exists crew_id uuid references public.crews (id) on delete set null;
+alter table public.profiles add column if not exists crew_id uuid references public.crews (id) on delete set null;
+
+-- Drawings can belong to a job (Dec 17), so a crew sees its own jobs'
+-- drawings and a finished job's drawings can be cleared out. No job = a shared
+-- file everyone sees (QR codes, forms).
+alter table public.documents add column if not exists job_id uuid references public.jobs (id) on delete set null;
+create index if not exists documents_job_idx on public.documents (job_id);
 
 -- ---------------------------------------------------------------------------
 -- 7. Storage

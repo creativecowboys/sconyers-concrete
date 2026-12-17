@@ -16,6 +16,7 @@ import { addDays } from '@/lib/admin/week'
 import { rainDaysFor, rainIndex, type RainRow } from '@/lib/admin/rain'
 import { jobSpans } from '@/lib/admin/job-ranges'
 import { readRanges } from '@/lib/admin/job-ranges-server'
+import { crewScope, docsFilter, type CrewScope } from '@/lib/admin/crew-scope'
 
 type Search = Record<string, string | string[] | undefined>
 
@@ -30,6 +31,8 @@ export default async function AdminHome({
 
   const supabase = await createClient()
   const office = profile.role === 'office'
+  // Crew logins see only their own crew's jobs and drawings (Dave, Dec 17).
+  const scope = await crewScope(supabase, profile)
 
   // Job health: day-rate jobs measure crew days on site vs days
   // planned; 80/20 jobs measure SOV % complete vs the schedule.
@@ -69,11 +72,7 @@ export default async function AdminHome({
           .in('job_id', sovJobIds)
           .limit(5000)
       : Promise.resolve({ data: [] as (SovInput & { job_id: string })[] }),
-    supabase
-      .from('documents')
-      .select('*', { count: 'exact' })
-      .order('created_at', { ascending: false })
-      .limit(5),
+    readDocs(supabase, docsFilter(scope)),
   ])
 
   const scheduleRows = (schedule.data ?? []) as unknown as ScheduleRow[]
@@ -120,7 +119,7 @@ export default async function AdminHome({
   // Crew logins get the same calendar, to look at only (Dave, Dec 17).
   const [{ items: calendarItems, rainAll }, picker] = office
     ? await Promise.all([loadCalendar(supabase, calendarDays, today), loadPicker(supabase)])
-    : [await loadCalendar(supabase, calendarDays, today), { crews: [], jobs: [] }]
+    : [await loadCalendar(supabase, calendarDays, today, scope), { crews: [], jobs: [] }]
   const schedNote = office ? scheduleNote(params) : null
 
   const docs = (docsResult.data ?? []) as DocumentRow[]
@@ -174,7 +173,15 @@ export default async function AdminHome({
           <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} rainAll={rainAll} />
         </CalendarScheduler>
       ) : (
-        <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} rainAll={rainAll} readOnly />
+        <>
+          {scope && !scope.crewId ? (
+            <div className="adm-note adm-note-warn adm-mb">
+              <strong>Your login is not linked to a crew yet,</strong> so your schedule is
+              empty. Ask the office to pick your crew on the Crews page.
+            </div>
+          ) : null}
+          <HomeCalendar days={calendarDays} windowDays={windowDays} items={calendarItems} today={today} rainAll={rainAll} readOnly />
+        </>
       )}
 
       <div className="adm-home-cols">
@@ -201,22 +208,26 @@ export default async function AdminHome({
 async function loadCalendar(
   supabase: Awaited<ReturnType<typeof createClient>>,
   days: string[],
-  today: string
+  today: string,
+  scope: CrewScope | null = null
 ): Promise<{ items: CalItem[]; rainAll: string[] }> {
   const first = days[0]
   const last = days[days.length - 1]
+  // A crew login sees its own crew's jobs and days only; one with no crew, none.
+  const NONE = '00000000-0000-0000-0000-000000000000'
+  let jobQuery = supabase.from('jobs').select('id, name, start_date, end_date').in('status', ['active', 'upcoming'])
+  let eventQuery = supabase
+    .from('crew_events')
+    .select('id, crew_id, job_id, title, starts_on, ends_on, crews(name), jobs(name, start_date)')
+    .lte('starts_on', last)
+    .or(`ends_on.gte.${first},starts_on.gte.${first}`)
+  if (scope) {
+    jobQuery = jobQuery.in('id', scope.jobIds.length ? scope.jobIds : [NONE])
+    eventQuery = eventQuery.eq('crew_id', scope.crewId ?? NONE)
+  }
   const [{ data: jobRows }, { data: eventRows }, rainResult] = await Promise.all([
-    supabase
-      .from('jobs')
-      .select('id, name, start_date, end_date')
-      .in('status', ['active', 'upcoming'])
-      .limit(200),
-    supabase
-      .from('crew_events')
-      .select('id, crew_id, job_id, title, starts_on, ends_on, crews(name), jobs(name, start_date)')
-      .lte('starts_on', last)
-      .or(`ends_on.gte.${first},starts_on.gte.${first}`)
-      .limit(3000),
+    jobQuery.limit(200),
+    eventQuery.limit(3000),
     // Rain days (Dave, Dec 17). Until the rain_days table exists this errors;
     // the calendar then just shows none.
     supabase.from('rain_days').select('day, job_id').gte('day', first).lte('day', last).limit(3000),
@@ -233,14 +244,14 @@ async function loadCalendar(
   // Bookings past the grid on these jobs, only to tell where each crew's run
   // ends, so the calendar can say "(2 days over)" / "(1 day under)".
   const jobIds = calJobs.filter((j) => j.start_date || j.end_date || j.spans?.length).map((j) => j.id)
+  let laterQuery = supabase
+    .from('crew_events')
+    .select('crew_id, job_id, starts_on, ends_on')
+    .in('job_id', jobIds)
+    .gt('starts_on', last)
+  if (scope) laterQuery = laterQuery.eq('crew_id', scope.crewId ?? NONE)
   const { data: laterRows } = jobIds.length
-    ? await supabase
-        .from('crew_events')
-        .select('crew_id, job_id, starts_on, ends_on')
-        .in('job_id', jobIds)
-        .gt('starts_on', last)
-        .order('starts_on', { ascending: false })
-        .limit(2000)
+    ? await laterQuery.order('starts_on', { ascending: false }).limit(2000)
     : { data: [] }
   const events: CalEvent[] = ((eventRows ?? []) as unknown as {
     id: string
@@ -374,4 +385,17 @@ function Tile({
       </span>
     </Link>
   )
+}
+
+/**
+ * The newest five documents for the Docs card, with the folder's count. A crew
+ * login's filter needs the Dec 17 database update (documents.job_id); until it
+ * is in, no drawing belongs to a job, so the whole folder is shared.
+ */
+async function readDocs(supabase: Awaited<ReturnType<typeof createClient>>, filter: string | null) {
+  const query = () =>
+    supabase.from('documents').select('*', { count: 'exact' }).order('created_at', { ascending: false }).limit(5)
+  if (!filter) return query()
+  const scoped = await query().or(filter)
+  return scoped.error ? query() : scoped
 }
