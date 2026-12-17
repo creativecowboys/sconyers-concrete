@@ -11,7 +11,7 @@ import Icon, { type IconName } from './_components/Icons'
 import JobHealthPanel from './_components/JobHealthPanel'
 import HomeCalendar from './_components/HomeCalendar'
 import CalendarScheduler, { type SchedCrew, type SchedJob } from './_components/CalendarScheduler'
-import { buildItems, gridDays, type CalEvent, type CalItem, type CalJob } from '@/lib/admin/calendar'
+import { buildItems, gridDays, type CalBooking, type CalEvent, type CalItem, type CalJob } from '@/lib/admin/calendar'
 import { addDays } from '@/lib/admin/week'
 
 type Search = Record<string, string | string[] | undefined>
@@ -210,6 +210,18 @@ async function loadCalendar(
       .or(`ends_on.gte.${first},starts_on.gte.${first}`)
       .limit(3000),
   ])
+  // Bookings past the grid on these jobs, only to tell where each crew's run
+  // ends, so the calendar can say "(2 days over)" / "(1 day under)".
+  const jobIds = ((jobRows ?? []) as CalJob[]).filter((j) => j.end_date).map((j) => j.id)
+  const { data: laterRows } = jobIds.length
+    ? await supabase
+        .from('crew_events')
+        .select('crew_id, job_id, starts_on, ends_on')
+        .in('job_id', jobIds)
+        .gt('starts_on', last)
+        .order('starts_on', { ascending: false })
+        .limit(2000)
+    : { data: [] }
   const events: CalEvent[] = ((eventRows ?? []) as unknown as {
     id: string
     crew_id: string
@@ -229,7 +241,7 @@ async function loadCalendar(
     starts_on: row.starts_on,
     ends_on: row.ends_on,
   }))
-  return buildItems(days, (jobRows ?? []) as CalJob[], events)
+  return buildItems(days, (jobRows ?? []) as CalJob[], events, (laterRows ?? []) as CalBooking[])
 }
 
 /** Crews and open jobs for the click-a-day scheduler's pickers. */

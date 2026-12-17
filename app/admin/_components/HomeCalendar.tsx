@@ -189,15 +189,17 @@ function Bar({
   const body = (
     <>
       <span className="adm-cal-bar-label">{item.label}</span>
-      {item.kind === 'job' && !note ? (
-        <span className="adm-cal-bar-note">
-          {item.undated ? 'no dates set' : item.start && item.end ? `${short(item.start)} – ${short(item.end)}` : null}
-        </span>
-      ) : null}
+      {/* No date range beside the job name (Dave, Dec 17): the bar shows it. */}
+      {item.kind === 'job' && !note && item.undated ? <span className="adm-cal-bar-note">no dates set</span> : null}
       {note ? <span className="adm-cal-bar-note">{note}</span> : null}
+      {item.offBy ? <span className="adm-cal-bar-note">({item.offBy})</span> : null}
     </>
   )
-  const title = item.undated ? `${item.label}: no start or finish set yet` : item.label
+  const title = item.undated
+    ? `${item.label}: no start or finish set yet`
+    : item.offBy
+      ? `${item.label}: ${item.offBy} the job's finish`
+      : item.label
   return item.jobId ? (
     <Link href={`/admin/jobs/${item.jobId}`} className={classes} style={barStyle} title={title}>
       {body}

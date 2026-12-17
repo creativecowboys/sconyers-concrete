@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { agenda, buildItems, gridDays, layoutWeeks } from '../lib/admin/calendar.ts'
+import { agenda, buildItems, crewOffBy, gridDays, layoutWeeks } from '../lib/admin/calendar.ts'
 
 test('gridDays: Sunday before to Saturday after', () => {
   const days = gridDays('2026-12-14', '2027-01-12')
@@ -78,3 +78,32 @@ test('agenda: every day of a job, with its crews under it', () => {
 function weeks0(items: ReturnType<typeof buildItems>) {
   return layoutWeeks(days, items)[0].segments
 }
+
+// 2026-12-24 Thu, 25 Fri, 28 Mon.
+test('crewOffBy counts working days over or under the job finish', () => {
+  assert.equal(crewOffBy('2026-12-28', '2026-12-28'), null)
+  assert.equal(crewOffBy('2026-12-25', '2026-12-28'), '1 day under')
+  assert.equal(crewOffBy('2026-12-24', '2026-12-28'), '2 days under')
+  assert.equal(crewOffBy('2026-12-30', '2026-12-28'), '2 days over')
+  assert.equal(crewOffBy('2026-12-25', '2026-12-26'), null) // only a Saturday between
+  assert.equal(crewOffBy('2026-12-26', '2026-12-25'), '1 day over') // booked onto Saturday
+})
+
+test('crew bars carry over/under against the job finish, using bookings past the grid', () => {
+  const garage = { id: 'g', name: "Josh's Garage", start_date: '2026-12-24', end_date: '2026-12-28' }
+  const gev = (crew: string, s: string, e: string | null) => ({ ...ev(crew + s, crew, s, e, 'g'), job_name: "Josh's Garage" })
+  const short = buildItems(days, [garage], [gev('c3', '2026-12-24', '2026-12-25')])
+  assert.deepEqual(short.filter((i) => i.kind === 'crew').map((i) => i.offBy), ['1 day under'])
+
+  const exact = buildItems(days, [garage], [gev('c3', '2026-12-24', '2026-12-25'), gev('c3', '2026-12-28', null)])
+  assert.ok(exact.filter((i) => i.kind === 'crew').every((i) => !i.offBy))
+
+  const lateJob = { ...garage, end_date: '2027-01-15' }
+  const carriesOn = buildItems(days, [lateJob], [gev('c3', '2027-01-04', '2027-01-16')], [
+    { crew_id: 'c3', job_id: 'g', starts_on: '2027-01-18', ends_on: '2027-01-19' },
+  ])
+  assert.deepEqual(carriesOn.filter((i) => i.kind === 'crew').map((i) => i.offBy), ['2 days over'])
+
+  const noJob = buildItems(days, [], [ev('1', 'a', '2026-12-15', null, null)])
+  assert.equal(noJob.find((i) => i.kind === 'crew')!.offBy, undefined)
+})

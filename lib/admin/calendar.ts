@@ -39,6 +39,9 @@ export type CalItem = {
   label: string
   /** job page this item opens, if any */
   jobId: string | null
+  /** crew bars on a dated job whose last booked day is not the job's finish:
+   *  "2 days over" / "1 day under", counted in working days (Dave, Dec 17) */
+  offBy?: string
   /** index into `days`, inclusive */
   from: number
   to: number
@@ -83,7 +86,43 @@ export function gridDays(first: string, last: string) {
   return days
 }
 
-export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[]): CalItem[] {
+/** A crew booking's dates, enough to find where the crew's run on a job ends. */
+export type CalBooking = Pick<CalEvent, 'crew_id' | 'job_id' | 'starts_on' | 'ends_on'>
+
+/** Mon–Fri days after `from` up to and including `to`. */
+function workdaysAfter(from: string, to: string) {
+  let n = 0
+  for (let d = addDaysIso(from, 1); d <= to; d = addDaysIso(d, 1)) {
+    const dow = weekdayIso(d)
+    if (dow !== 0 && dow !== 6) n += 1
+  }
+  return n
+}
+
+/**
+ * How far a crew's last booked day on a job lands from the job's finish, in
+ * working days, as Dave asked for it (Dec 17: "say in parenthesis over or
+ * under how many days"). Null when it finishes with the job, or when the only
+ * gap is a weekend. A crew booked onto a weekend past the finish still counts
+ * those days as over.
+ */
+export function crewOffBy(crewEnd: string, jobEnd: string): string | null {
+  if (crewEnd === jobEnd) return null
+  const over = crewEnd > jobEnd
+  let n = over ? workdaysAfter(jobEnd, crewEnd) : workdaysAfter(crewEnd, jobEnd)
+  if (n === 0 && over) {
+    n = Math.round((Date.UTC(...ymd(crewEnd)) - Date.UTC(...ymd(jobEnd))) / 86_400_000)
+  }
+  if (n === 0) return null
+  return `${n} ${n === 1 ? 'day' : 'days'} ${over ? 'over' : 'under'}`
+}
+
+/**
+ * `later` is bookings past the end of the grid for the same jobs: only used to
+ * find where each crew's run really ends, so a crew that carries on past the
+ * 30 days is not called short.
+ */
+export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[], later: CalBooking[] = []): CalItem[] {
   const first = days[0]
   const last = days[days.length - 1]
   const index = new Map(days.map((d, i) => [d, i]))
@@ -109,18 +148,31 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[]): 
     groups.set(key, group)
   }
 
+  // crew|job → the last day that crew is booked on that job, anywhere
+  const crewEnd = new Map<string, string>()
+  for (const ev of [...events, ...later]) {
+    if (!ev.job_id) continue
+    const key = `${ev.crew_id}|${ev.job_id}`
+    const end = ev.ends_on && ev.ends_on >= ev.starts_on ? ev.ends_on : ev.starts_on
+    if (end > (crewEnd.get(key) ?? '')) crewEnd.set(key, end)
+  }
+  const jobEnd = new Map(jobs.filter((j) => j.start_date && j.end_date).map((j) => [j.id, j.end_date!]))
+
   for (const [key, { ev, days: booked }] of groups) {
     if (booked.size === 0) continue
     const group = ev.job_id ?? `t:${ev.crew_id}|${ev.title}`
     // Under its own job bar the crew name is enough.
     const label = ev.job_id ? ev.crew_name : `${ev.crew_name} · ${ev.title}`
+    const finish = ev.job_id ? jobEnd.get(ev.job_id) : undefined
+    const crewLast = ev.job_id ? crewEnd.get(`${ev.crew_id}|${ev.job_id}`) : undefined
+    const offBy = finish && crewLast ? crewOffBy(crewLast, finish) ?? undefined : undefined
     const sorted = [...booked].sort((a, b) => a - b)
     let run: CalItem | null = null
     for (const i of sorted) {
       if (run && run.to === i - 1) {
         run.to = i
       } else {
-        run = { key: `${key}|${i}`, kind: 'crew', group, colorKey: ev.crew_id, label, jobId: ev.job_id, from: i, to: i }
+        run = { key: `${key}|${i}`, kind: 'crew', group, colorKey: ev.crew_id, label, jobId: ev.job_id, from: i, to: i, ...(offBy ? { offBy } : {}) }
         items.push(run)
       }
     }
