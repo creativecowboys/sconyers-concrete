@@ -11,15 +11,10 @@
    phone a slim top bar plus a bottom tab bar where the thumb is.
    Every rule is scoped under .adm so nothing here can leak into the site.
 
-   SIZES (Dave, Dec 16: "it should scale up on large screens"): use rem for
-   anything that should grow with the screen — text, controls, spacing, widths.
-   px is only for hairlines, shadows and breakpoints.
+   SIZES (Dave, Dec 16): text, buttons and the menu stay the SAME size on every
+   screen. A bigger screen gets a bigger work area (see WIDE SCREENS at the end
+   of this file), never a zoom. Do not scale the root font-size.
    ========================================================================== */
-
-/* The one size dial. 16px up to a 1280px window (phones and small laptops are
-   untouched), then it grows with the window: 18px at 1536, 21px at 1920, 26px
-   at 2560 and up. :has() keeps it off the marketing pages. */
-html:has(.adm) { font-size: clamp(16px, 6px + 0.78125vw, 26px); }
 
 .adm {
   --adm-bg: #f4f4f1;
@@ -107,7 +102,7 @@ html:has(.adm) { font-size: clamp(16px, 6px + 0.78125vw, 26px); }
 
 /* ── SHELL ───────────────────────────────────────────────────────────────── */
 .adm-main {
-  max-width: 84rem;
+  max-width: 150rem;
   margin: 0 auto;
   padding: 1.25rem 1rem calc(var(--adm-tabs-h) + 2.5rem + env(safe-area-inset-bottom));
 }
@@ -1628,3 +1623,20 @@ a.adm-row:hover {
 .adm-sched-sum-bad { background: var(--adm-bad-bg); color: #7a1010; }
 .adm-sched-dialog .adm-check { margin-bottom: 0.9rem; }
 .adm .adm-jobcard-name { font-family: var(--adm-display); }
+
+/* ── WIDE SCREENS ───────────────────────────────────────────────────────────
+   Same text size, more room: the panels run the width of the window and extra
+   space becomes extra columns. Laptops under 1500px are untouched.
+   ------------------------------------------------------------------------- */
+@media (min-width: 1500px) {
+  .adm-jobcards,
+  .adm-jobcards:not(.adm-jobcards-tight) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr)); }
+
+  /* Lists of rows and cards go side by side once two fit comfortably. */
+  .adm-stack { grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr)); }
+  .adm-stack > .adm-card + .adm-card { margin-top: 0; }
+
+  /* Taller days, so a busy week has room. */
+  .adm-cal-week { min-height: 9.5rem; }
+  .adm-sched-cell { min-height: 6.5rem; }
+}

@@ -2,8 +2,8 @@
  * The handful of line icons the admin shell uses. Inline SVG, no icon
  * package: 24px grid, 2px stroke, `currentColor`, so they follow the text
  * colour of whatever they sit in. Decorative only (aria-hidden) — every icon
- * sits next to a text label. `size` is in px at the base text size; it renders in
- * rem so icons grow with the rest of the admin on a big screen.
+ * sits next to a text label. `size` is in px at the normal 16px text size
+ * (rendered in rem, so it follows the browser's own text setting).
  */
 
 export type IconName =
