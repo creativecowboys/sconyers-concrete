@@ -17,7 +17,9 @@ import {
 } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
 import SovEditor from '../SovEditor'
+import { jobDeleteCounts } from '@/lib/admin/job-delete'
 import CrewDaysRecap from './CrewDaysRecap'
+import DeleteJob from './DeleteJob'
 import JobDates from './JobDates'
 
 type Search = Record<string, string | string[] | undefined>
@@ -98,6 +100,8 @@ export default async function JobDetailPage({
     supabase.from('crews').select('id, name').limit(200),
   ])
   const sovLines = (sovRows ?? []) as SovLine[]
+  const deleteCounts = profile.role === 'office' ? await jobDeleteCounts(supabase, id) : null
+  const deleteProblem = first(search.delete_error)
   const today = todayInGeorgia()
   const recap = crewDayRecap(
     (bookings ?? []) as RecapBooking[],
@@ -122,11 +126,22 @@ export default async function JobDetailPage({
           </p>
         </div>
         {profile.role === 'office' ? (
-          <Link href={`/admin/jobs/${job.id}/edit`} className="adm-btn adm-btn-sm">
-            Edit
-          </Link>
+          <div className="adm-btn-row">
+            <Link href={`/admin/jobs/${job.id}/edit`} className="adm-btn adm-btn-sm">
+              Edit
+            </Link>
+            {deleteCounts ? (
+              <DeleteJob jobId={job.id} jobName={job.name} counts={deleteCounts} className="adm-btn adm-btn-sm adm-btn-delete" />
+            ) : null}
+          </div>
         ) : null}
       </div>
+
+      {deleteProblem ? (
+        <div className="adm-note adm-note-bad adm-mb">
+          <strong>The job was not deleted.</strong> Something went wrong. Try again; if it keeps failing, tell Creative Cowboys.
+        </div>
+      ) : null}
 
       {Number.isFinite(scheduled) && first(search.scheduled) !== undefined ? (
         <div className={`adm-note ${scheduled > 0 ? 'adm-note-ok' : 'adm-note-warn'} adm-mb`}>

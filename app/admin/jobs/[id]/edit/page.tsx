@@ -1,10 +1,12 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireOffice } from '@/lib/admin/auth'
+import { jobDeleteCounts } from '@/lib/admin/job-delete'
 import { JOB_COLUMNS, type Crew, type Job } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
 import JobForm, { type CrewOption } from '../../../_components/JobForm'
 import { updateJob } from '../../actions'
+import DeleteJob from '../DeleteJob'
 
 type Search = Record<string, string | string[] | undefined>
 
@@ -35,6 +37,7 @@ export default async function EditJobPage({
   const crews: CrewOption[] = ((crewRows ?? []) as Pick<Crew, 'id' | 'name' | 'active'>[])
     .filter((crew) => crew.active || crew.id === job.crew_id)
     .map(({ id, name }) => ({ id, name }))
+  const deleteCounts = await jobDeleteCounts(supabase, job.id)
 
   return (
     <>
@@ -55,6 +58,22 @@ export default async function EditJobPage({
         error={error}
         submitLabel="Save changes"
       />
+
+      {/* Delete lives here too (Dave, Dec 17), set apart below the save. */}
+      <div className="adm-card adm-danger-zone adm-mt-lg">
+        <h2>Delete this job</h2>
+        <p className="adm-small adm-muted adm-mb">
+          Takes the job and its crew bookings off the calendar for good. You&apos;ll see what goes with it before
+          anything is deleted.
+        </p>
+        <DeleteJob
+          jobId={job.id}
+          jobName={job.name}
+          counts={deleteCounts}
+          label="Delete job"
+          className="adm-btn adm-btn-danger"
+        />
+      </div>
     </>
   )
 }

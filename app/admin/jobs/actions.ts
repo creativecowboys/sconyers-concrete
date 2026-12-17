@@ -195,6 +195,61 @@ export async function updateJobDates(formData: FormData) {
   redirect(detailUrl(id, outcome))
 }
 
+/**
+ * Delete a job (Dave, Dec 17). Its crew bookings go with it, because a crew
+ * can't be on the calendar without a job, and its SOV lines go by cascade.
+ * Photos, video and flagged changes stay: the database clears their link and
+ * they keep the job's name, so nothing on file is lost.
+ *
+ * The bookings are read first and deleted only after the job delete works, so
+ * a failed delete leaves everything as it was. The dialog sends confirm=yes.
+ */
+export async function deleteJob(formData: FormData) {
+  await requireOffice()
+  const id = text(formData, 'id')
+  if (!id) redirect('/admin/jobs')
+  if (text(formData, 'confirm') !== 'yes') redirect(`/admin/jobs/${id}`)
+
+  const supabase = await createClient()
+  const { data: job } = await supabase.from('jobs').select('name').eq('id', id).maybeSingle<{ name: string }>()
+  if (!job) redirect('/admin/jobs')
+
+  const { data: bookingRows, error: readError } = await supabase
+    .from('crew_events')
+    .select('id')
+    .eq('job_id', id)
+    .limit(5000)
+  if (readError) {
+    console.error('[admin/jobs] delete: reading crew bookings failed:', readError.message)
+    redirect(`/admin/jobs/${id}?delete_error=1`)
+  }
+  const bookingIds = ((bookingRows ?? []) as { id: string }[]).map((row) => row.id)
+
+  const { error } = await supabase.from('jobs').delete().eq('id', id)
+  if (error) {
+    console.error('[admin/jobs] delete job failed:', error.message)
+    redirect(`/admin/jobs/${id}?delete_error=1`)
+  }
+
+  let leftover = false
+  for (let i = 0; i < bookingIds.length; i += 200) {
+    const { error: bookingError } = await supabase.from('crew_events').delete().in('id', bookingIds.slice(i, i + 200))
+    if (bookingError) {
+      console.error('[admin/jobs] delete: removing crew bookings failed:', bookingError.message)
+      leftover = true
+    }
+  }
+
+  revalidatePath('/admin')
+  revalidatePath('/admin/jobs')
+  revalidatePath('/admin/crews')
+  revalidatePath('/admin/schedule')
+  revalidatePath('/admin/media')
+  const query = new URLSearchParams({ deleted: job.name })
+  if (leftover) query.set('bookings_left', '1')
+  redirect(`/admin/jobs?${query}`)
+}
+
 // ---------------------------------------------------------------------------
 // Schedule of Values (80/20 jobs)
 // ---------------------------------------------------------------------------

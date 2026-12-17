@@ -1337,6 +1337,10 @@ a.adm-row:hover {
 .adm-dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .adm .adm-btn-danger { background: var(--adm-bad); border-color: var(--adm-bad); color: #fff; }
 .adm .adm-btn-danger:hover { background: #8f1414; border-color: #8f1414; }
+.adm .adm-btn-delete { color: var(--adm-bad); }
+.adm .adm-btn-delete:hover { background: var(--adm-bad-bg); border-color: #f3c2c2; color: var(--adm-bad); }
+.adm-danger-zone { border-color: #f3c2c2; }
+.adm-danger-zone h2 { margin: 0 0 0.4rem; font-size: 1.1rem; }
 
 /* ── HOME: 30-DAY CALENDAR ───────────────────────────────────────────────────
    Dave, Dec 14: "almost like Google Calendar". Laptop: month grid, Sunday

@@ -16,6 +16,8 @@ export default async function JobsPage({
   const profile = await requireProfile()
   const params = await searchParams
   const showAll = (Array.isArray(params.all) ? params.all[0] : params.all) === '1'
+  const deleted = Array.isArray(params.deleted) ? params.deleted[0] : params.deleted
+  const bookingsLeft = (Array.isArray(params.bookings_left) ? params.bookings_left[0] : params.bookings_left) === '1'
 
   const supabase = await createClient()
   let request = supabase
@@ -52,6 +54,15 @@ export default async function JobsPage({
           </Link>
         ) : null}
       </div>
+
+      {deleted ? (
+        <div className={`adm-note ${bookingsLeft ? 'adm-note-warn' : 'adm-note-ok'} adm-mb`}>
+          <strong>{deleted.slice(0, 200)}</strong> is deleted.
+          {bookingsLeft
+            ? ' Some of its crew bookings did not come off the calendar. Tell Creative Cowboys.'
+            : ' Its crew bookings came off the calendar.'}
+        </div>
+      ) : null}
 
       <div className="adm-card adm-mb">
         <JobJump jobs={jobs.map((job) => ({ id: job.id, name: job.name }))} />
