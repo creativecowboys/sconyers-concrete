@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireProfile } from '@/lib/admin/auth'
-import { formatDate, formatDateTime } from '@/lib/admin/format'
+import { crewDayRecap, type RecapBooking } from '@/lib/admin/billing-days'
+import { formatDate, formatDateTime, todayInGeorgia } from '@/lib/admin/format'
 import { formatCents, splitContract } from '@/lib/admin/money'
 import {
   CHANGE_ORDER_STATUS_LABELS,
@@ -16,6 +17,7 @@ import {
 } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
 import SovEditor from '../SovEditor'
+import CrewDaysRecap from './CrewDaysRecap'
 import JobDates from './JobDates'
 
 type Search = Record<string, string | string[] | undefined>
@@ -63,7 +65,7 @@ export default async function JobDetailPage({
 
   // RLS already limits the field to their own rows, so these queries are safe
   // to run for both roles without a role branch.
-  const [{ data: media }, { data: changeOrders }, { data: sovRows }] = await Promise.all([
+  const [{ data: media }, { data: changeOrders }, { data: sovRows }, { data: bookings }, { data: crews }] = await Promise.all([
     supabase
       .from('media_items')
       .select('id, job_label, captured_on, media_type, google_status, scope, created_at')
@@ -86,8 +88,22 @@ export default async function JobDetailPage({
           .order('sort')
           .limit(200)
       : Promise.resolve({ data: [] as SovLine[] }),
+    // Every crew booking on the job, for the billing-day recap.
+    supabase
+      .from('crew_events')
+      .select('crew_id, starts_on, ends_on')
+      .eq('job_id', id)
+      .order('starts_on')
+      .limit(2000),
+    supabase.from('crews').select('id, name').limit(200),
   ])
   const sovLines = (sovRows ?? []) as SovLine[]
+  const today = todayInGeorgia()
+  const recap = crewDayRecap(
+    (bookings ?? []) as RecapBooking[],
+    new Map(((crews ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name])),
+    today
+  )
 
   const location = [job.address, job.city, job.county && `${job.county} County`]
     .filter(Boolean)
@@ -117,10 +133,10 @@ export default async function JobDetailPage({
           {scheduled > 0 ? (
             <>
               <strong>{crewLabel ?? 'The crew'}</strong> is on the calendar for{' '}
-              {scheduled} working {scheduled === 1 ? 'day' : 'days'}.
+              {scheduled} {scheduled === 1 ? 'day' : 'days'}.
             </>
           ) : (
-            <>No weekdays between those dates, so nothing went on the calendar.</>
+            <>Nothing went on the calendar for those dates.</>
           )}
         </div>
       ) : null}
@@ -128,7 +144,7 @@ export default async function JobDetailPage({
         <div className="adm-note adm-note-warn adm-mb">
           <strong>The job saved, but the crew calendar did not.</strong>{' '}
           {scheduleProblem === 'too-long'
-            ? 'That is more than a year of working days — check the finish date.'
+            ? 'That is more than a year of days — check the finish date.'
             : 'Put the crew on the schedule from the Crews page, or edit the job and save again.'}
         </div>
       ) : null}
@@ -230,6 +246,8 @@ export default async function JobDetailPage({
           </div>
         </dl>
       </div>
+
+      <CrewDaysRecap recap={recap} today={today} />
 
       {eightyTwenty ? (
         <>

@@ -30,7 +30,8 @@ type EventRow = {
 
 const ERRORS: Record<string, string> = {
   'crew-name': 'Give the crew a name.',
-  event: 'A schedule entry needs a crew, a title and a start date.',
+  event: 'A schedule entry needs a crew, a job, a title and a start date.',
+  job: 'Pick the job the crew is on. If it just got deleted, reload the page.',
   save: 'That did not save. Try again.',
   confirm: 'Confirm before deleting a crew.',
 }
@@ -148,9 +149,14 @@ export default async function CrewsPage({
         </label>
 
         <label className="adm-field">
-          <span className="adm-field-label">Job (optional)</span>
-          <select name="job_id" defaultValue="">
-            <option value="">Not tied to a job</option>
+          <span className="adm-field-label">
+            Job <span className="adm-req">*</span>
+          </span>
+          {/* A crew always goes on a job (Dave, Dec 17). */}
+          <select name="job_id" required defaultValue="">
+            <option value="" disabled>
+              Pick a job
+            </option>
             {(jobs ?? []).map((job) => (
               <option key={job.id} value={job.id}>
                 {job.name}

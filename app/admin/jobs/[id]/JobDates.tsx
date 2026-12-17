@@ -4,13 +4,13 @@ import { useState } from 'react'
 import Icon from '../../_components/Icons'
 import SubmitButton from '../../_components/SubmitButton'
 import { formatDate } from '@/lib/admin/format'
-import { shiftWorkdays, spanDates } from '@/lib/admin/span'
+import { shiftDays, spanDates } from '@/lib/admin/span'
 import { updateJobDates } from '../actions'
 
 /**
  * The DATES row on the job page, with a pencil beside it (Dave, Dec 17: "a
  * quick way to extend or shorten the date range of the crew"). The pencil
- * opens start / finish fields right in the row, plus −1 / +1 working-day
+ * opens start / finish fields right in the row, plus −1 / +1 day
  * buttons on the finish for the common case. Saving moves the crew's booked
  * days with the job (see updateJobDates).
  */
@@ -60,7 +60,7 @@ export default function JobDates({
   const days = from && to && !bad ? spanDates(from, to).length : 0
   const bump = (n: number) => {
     const base = to || from
-    if (base) setTo(shiftWorkdays(base, n))
+    if (base) setTo(shiftDays(base, n))
   }
 
   return (
@@ -114,10 +114,8 @@ export default function JobDates({
         {bad
           ? 'The finish is before the start.'
           : days > 0
-            ? `${days} working ${days === 1 ? 'day' : 'days'}${hasCrew ? ', and the crew moves with it' : ''}.`
-            : from && to
-              ? 'No weekdays in that range.'
-              : 'Pick a start and a finish.'}
+            ? `${days} ${days === 1 ? 'day' : 'days'}, weekends included${hasCrew ? ', and the crew moves with it' : ''}.`
+            : 'Pick a start and a finish.'}
       </p>
       <div className="adm-dates-actions">
         <SubmitButton className="adm-btn adm-btn-primary adm-btn-sm" pendingLabel="Saving…">

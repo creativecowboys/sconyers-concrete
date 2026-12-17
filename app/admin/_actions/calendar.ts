@@ -16,9 +16,11 @@ import { createClient } from '@/lib/supabase/server'
  * the date, like, let's say the 28th... he can assign a job or a team there
  * and pick the span of how long"). Two things it can do from one dialog:
  *
- *   mode=crew  book a crew from the clicked day for N days — one crew_events
- *              row per working day, the same unit the job screen writes and
- *              the home widget counts as a day on site.
+ *   mode=crew  book a crew on a job from the clicked day for N days — one
+ *              crew_events row per day, weekends included (Dave, Dec 17), the
+ *              same unit the job screen writes and the home widget counts as
+ *              a day on site. A job is required: "the crews should not be
+ *              able to be on the caledar, without being attached to a job".
  *   mode=job   set an existing job's start and finish (optionally its crew),
  *              or start a new job on those dates. Same schedule sync as
  *              saving the job form.
@@ -51,7 +53,6 @@ export async function scheduleFromCalendar(formData: FormData) {
   const mode = text(formData, 'mode')
   const start = text(formData, 'start')
   const end = text(formData, 'end')
-  const weekends = text(formData, 'weekends') === 'on'
 
   if (!isIsoDate(start) || !isIsoDate(end) || end < start) back({ sched_error: 'dates' })
 
@@ -61,30 +62,25 @@ export async function scheduleFromCalendar(formData: FormData) {
     const crewId = text(formData, 'crew_id')
     const jobId = text(formData, 'job_id')
     if (!UUID.test(crewId)) back({ sched_error: 'crew' })
+    if (!UUID.test(jobId)) back({ sched_error: 'job' })
 
-    let title = text(formData, 'title').slice(0, 200)
-    let location: string | null = null
-    if (jobId) {
-      if (!UUID.test(jobId)) back({ sched_error: 'job' })
-      const { data: job } = await supabase
-        .from('jobs')
-        .select('name, address, city')
-        .eq('id', jobId)
-        .maybeSingle<{ name: string; address: string | null; city: string | null }>()
-      if (!job) back({ sched_error: 'job' })
-      title = job.name
-      location = [job.address, job.city].filter(Boolean).join(', ') || null
-    }
-    if (!title) back({ sched_error: 'title' })
+    const { data: job } = await supabase
+      .from('jobs')
+      .select('name, address, city')
+      .eq('id', jobId)
+      .maybeSingle<{ name: string; address: string | null; city: string | null }>()
+    if (!job) back({ sched_error: 'job' })
+    const title = job.name
+    const location = [job.address, job.city].filter(Boolean).join(', ') || null
 
-    const dates = spanDates(start, end, weekends)
-    if (dates.length === 0) back({ sched_error: 'weekend' })
+    const dates = spanDates(start, end)
+    if (dates.length === 0) back({ sched_error: 'dates' })
     if (dates.length > MAX_SCHEDULED_DAYS) back({ sched_error: 'too-long' })
 
     const { error } = await supabase.from('crew_events').insert(
       dates.map((date) => ({
         crew_id: crewId,
-        job_id: jobId || null,
+        job_id: jobId,
         title,
         location,
         starts_on: date,

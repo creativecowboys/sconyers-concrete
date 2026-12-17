@@ -32,14 +32,16 @@ function toUtc(iso: string) {
   return Date.UTC(y, m - 1, d)
 }
 
-/** Mon–Fri from `from` through `to`, never before `notBefore`. */
-export function workdaysBetween(from: string, to: string, notBefore?: string) {
+/**
+ * Every day from `from` through `to`, weekends included (Dave, Dec 17), never
+ * before `notBefore`.
+ */
+export function daysBetween(from: string, to: string, notBefore?: string) {
   const dates: string[] = []
   const start = notBefore && notBefore > from ? notBefore : from
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return dates
   for (let ms = toUtc(start); ms <= toUtc(to) && dates.length < 2000; ms += DAY_MS) {
-    const dow = new Date(ms).getUTCDay()
-    if (dow !== 0 && dow !== 6) dates.push(new Date(ms).toISOString().slice(0, 10))
+    dates.push(new Date(ms).toISOString().slice(0, 10))
   }
   return dates
 }
@@ -73,7 +75,7 @@ export function planCrewSync(
   const crewId = next.crew_id ?? null
   if (!crewId || !next.start_date || !next.end_date) return { clearCrewId, crewId, dates: [] }
 
-  let dates = workdaysBetween(next.start_date, next.end_date, previous ? today : undefined)
+  let dates = daysBetween(next.start_date, next.end_date, previous ? today : undefined)
   if (crewId !== clearCrewId && newCrewBooked.length > 0) {
     const booked = new Set(newCrewBooked)
     dates = dates.filter((d) => !booked.has(d))

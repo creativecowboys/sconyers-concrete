@@ -7,7 +7,8 @@
  *
  *   day_rate      days on site  = distinct calendar dates ≤ today with a crew
  *                                 event on the job
- *                 days planned  = working days (Mon–Fri) from start to finish
+ *                 days planned  = every day from start to finish, weekends
+ *                                 included (Dave, Dec 17)
  *                 money line    = days on site × day rate, against days bid × rate
  *
  *   eighty_twenty % complete    = Σ SOV total completed ÷ Σ SOV scheduled value
@@ -114,16 +115,12 @@ export function toDayNumber(iso: string): number | null {
   return Math.round(Date.UTC(y, m - 1, d) / DAY_MS)
 }
 
-export function isWeekday(day: number) {
-  const dow = new Date(day * DAY_MS).getUTCDay()
-  return dow !== 0 && dow !== 6
-}
-
-/** Mon–Fri count from `from` through `to`, inclusive. 0 when `to` < `from`. */
+/**
+ * Days from `from` through `to`, inclusive, weekends included: crews work
+ * Saturdays and Sundays the same as weekdays (Dave, Dec 17). 0 when `to` < `from`.
+ */
 export function workingDays(from: number, to: number) {
-  let n = 0
-  for (let d = from; d <= to; d++) if (isWeekday(d)) n += 1
-  return n
+  return to < from ? 0 : to - from + 1
 }
 
 /**
@@ -157,14 +154,14 @@ function kindOf(job: JobRow): JobKind {
   return job.job_type === 'eighty_twenty' ? 'eighty_twenty' : 'day_rate'
 }
 
-/** Working-day plan from the job's dates. null when either is missing or the span has no weekdays. */
+/** Day plan from the job's dates. null when either is missing or the finish is before the start. */
 function planSpan(job: JobRow, today: number) {
   const start = job.start_date ? toDayNumber(job.start_date) : null
   const end = job.end_date ? toDayNumber(job.end_date) : null
   if (start === null || end === null) return null
   const daysPlanned = workingDays(start, end)
-  // A span with no weekdays in it (weekend-only, or end before start) is not
-  // a plan we can measure against. Treat it the same as missing dates.
+  // A finish before the start is not a plan we can measure against. Treat it
+  // the same as missing dates.
   if (daysPlanned === 0) return null
   const elapsedShare = Math.min(1, workingDays(start, today) / daysPlanned)
   return { start, end, daysPlanned, elapsedShare }

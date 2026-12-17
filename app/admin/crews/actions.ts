@@ -55,17 +55,21 @@ export async function createCrewEvent(formData: FormData) {
   const title = text(formData, 'title')
   const startsOn = text(formData, 'starts_on')
 
-  if (!crewId || !title || !startsOn) redirect('/admin/crews?error=event')
-
   const jobId = text(formData, 'job_id')
+  // A crew always goes on a job (Dave, Dec 17: "the crews should not be able
+  // to be on the caledar, without being attached to a job").
+  if (!crewId || !jobId || !title || !startsOn) redirect('/admin/crews?error=event')
   const endsOn = text(formData, 'ends_on')
   const startTime = text(formData, 'start_time')
   const endTime = text(formData, 'end_time')
 
   const supabase = await createClient()
+  const { data: job } = await supabase.from('jobs').select('id').eq('id', jobId).maybeSingle()
+  if (!job) redirect('/admin/crews?error=job')
+
   const { error } = await supabase.from('crew_events').insert({
     crew_id: crewId,
-    job_id: jobId || null,
+    job_id: jobId,
     title,
     location: text(formData, 'location') || null,
     notes: text(formData, 'notes') || null,

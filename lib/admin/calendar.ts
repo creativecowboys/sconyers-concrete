@@ -40,7 +40,7 @@ export type CalItem = {
   /** job page this item opens, if any */
   jobId: string | null
   /** crew bars on a dated job whose last booked day is not the job's finish:
-   *  "2 days over" / "1 day under", counted in working days (Dave, Dec 17) */
+   *  "2 days over" / "1 day under", weekends counted (Dave, Dec 17) */
   offBy?: string
   /** index into `days`, inclusive */
   from: number
@@ -89,30 +89,15 @@ export function gridDays(first: string, last: string) {
 /** A crew booking's dates, enough to find where the crew's run on a job ends. */
 export type CalBooking = Pick<CalEvent, 'crew_id' | 'job_id' | 'starts_on' | 'ends_on'>
 
-/** Mon–Fri days after `from` up to and including `to`. */
-function workdaysAfter(from: string, to: string) {
-  let n = 0
-  for (let d = addDaysIso(from, 1); d <= to; d = addDaysIso(d, 1)) {
-    const dow = weekdayIso(d)
-    if (dow !== 0 && dow !== 6) n += 1
-  }
-  return n
-}
-
 /**
  * How far a crew's last booked day on a job lands from the job's finish, in
- * working days, as Dave asked for it (Dec 17: "say in parenthesis over or
- * under how many days"). Null when it finishes with the job, or when the only
- * gap is a weekend. A crew booked onto a weekend past the finish still counts
- * those days as over.
+ * days (weekends count, Dave, Dec 17), as Dave asked for it: "say in
+ * parenthesis over or under how many days". Null when it finishes with the job.
  */
 export function crewOffBy(crewEnd: string, jobEnd: string): string | null {
   if (crewEnd === jobEnd) return null
   const over = crewEnd > jobEnd
-  let n = over ? workdaysAfter(jobEnd, crewEnd) : workdaysAfter(crewEnd, jobEnd)
-  if (n === 0 && over) {
-    n = Math.round((Date.UTC(...ymd(crewEnd)) - Date.UTC(...ymd(jobEnd))) / 86_400_000)
-  }
+  const n = Math.abs(Math.round((Date.UTC(...ymd(crewEnd)) - Date.UTC(...ymd(jobEnd))) / 86_400_000))
   if (n === 0) return null
   return `${n} ${n === 1 ? 'day' : 'days'} ${over ? 'over' : 'under'}`
 }

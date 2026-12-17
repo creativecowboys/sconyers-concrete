@@ -18,7 +18,7 @@ const LABEL: Record<HealthStatus, string> = {
 
 /**
  * One row per active job: name, status pill, and a bar.
- *   Day rate — crew days on site against working days planned, plus what
+ *   Day rate — crew days on site against days planned, plus what
  *              those days have earned against the bid.
  *   80/20    — SOV % complete, plus billed-to-date against the contract and
  *              the crew / Sconyers split.

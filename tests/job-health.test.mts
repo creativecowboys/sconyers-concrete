@@ -13,9 +13,9 @@ import {
 } from '../lib/admin/job-health.ts'
 import { summarize } from '../lib/admin/sov.ts'
 
-// Mon Sep 1 2025 → Fri Sep 19 2025 is 15 working days.
+// Mon Sep 1 2025 → Mon Sep 15 2025 is 15 days, weekends included (Dave, Dec 17).
 const START = '2025-09-01'
-const END = '2025-09-19'
+const END = '2025-09-15'
 const day = (iso: string) => toDayNumber(iso)!
 
 const dayRate = (over: Partial<JobRow> = {}): JobRow => ({
@@ -55,9 +55,9 @@ const sovAt = (pct: number) =>
 
 // ── the pieces that have not changed ──────────────────────────────────────
 
-test('workingDays counts Mon–Fri inclusive', () => {
+test('workingDays counts every day inclusive, weekends too', () => {
   assert.equal(workingDays(day(START), day(END)), 15)
-  assert.equal(workingDays(day('2025-09-06'), day('2025-09-07')), 0) // Sat–Sun
+  assert.equal(workingDays(day('2025-09-06'), day('2025-09-07')), 2) // Sat–Sun
   assert.equal(workingDays(day(END), day(START)), 0)
 })
 
@@ -89,13 +89,13 @@ test('day rate: the days bar is unchanged, plus a money line', () => {
 })
 
 test('day rate: watch at 85% of planned days, behind when over', () => {
-  assert.equal(assessJob(dayRate(), 13, day('2025-09-18')).plan?.status, 'watch')
-  assert.equal(assessJob(dayRate(), 16, day('2025-09-19')).plan?.status, 'behind')
-  assert.equal(assessJob(dayRate(), 16, day('2025-09-19')).plan?.reason, '1 day over')
+  assert.equal(assessJob(dayRate(), 13, day('2025-09-14')).plan?.status, 'watch')
+  assert.equal(assessJob(dayRate(), 16, day('2025-09-15')).plan?.status, 'behind')
+  assert.equal(assessJob(dayRate(), 16, day('2025-09-15')).plan?.reason, '1 day over')
 })
 
 test('day rate: past the end date and still active is behind', () => {
-  const h = assessJob(dayRate(), 14, day('2025-09-24'))
+  const h = assessJob(dayRate(), 14, day('2025-09-18'))
   assert.equal(h.plan?.status, 'behind')
   assert.equal(h.plan?.reason, '3 days past end date')
 })
@@ -131,8 +131,8 @@ test('80/20: no SOV lines → sov null, no plan, no pill', () => {
 })
 
 test('80/20: on track when billed % keeps up with the calendar', () => {
-  // Sep 12 = 10 of 15 working days elapsed = 66.7%
-  const h = assessJob(eightyTwenty(), 0, day('2025-09-12'), sovAt(0.7))
+  // Sep 10 = 10 of 15 days elapsed = 66.7%
+  const h = assessJob(eightyTwenty(), 0, day('2025-09-10'), sovAt(0.7))
   assert.equal(h.sov?.status, 'on_track')
   assert.equal(h.sov?.reason, null)
   assert.equal(h.sov?.pct, 0.7)
@@ -145,19 +145,19 @@ test('80/20: on track when billed % keeps up with the calendar', () => {
 
 test('80/20: watch between 85% and 100% of where the calendar says', () => {
   // elapsed 66.7%; 60% billed = 90% of elapsed → watch
-  const h = assessSov(eightyTwenty(), sovAt(0.6), day('2025-09-12'))
+  const h = assessSov(eightyTwenty(), sovAt(0.6), day('2025-09-10'))
   assert.equal(h?.status, 'watch')
   assert.equal(h?.reason, '7% behind plan')
 })
 
 test('80/20: behind under 85% of where the calendar says', () => {
-  const h = assessSov(eightyTwenty(), sovAt(0.3), day('2025-09-12'))
+  const h = assessSov(eightyTwenty(), sovAt(0.3), day('2025-09-10'))
   assert.equal(h?.status, 'behind')
   assert.equal(h?.reason, '37% behind plan')
 })
 
 test('80/20: past the end date with anything left to bill is behind', () => {
-  const h = assessSov(eightyTwenty(), sovAt(0.9), day('2025-09-24'))
+  const h = assessSov(eightyTwenty(), sovAt(0.9), day('2025-09-18'))
   assert.equal(h?.status, 'behind')
   assert.equal(h?.reason, '3 days past end date')
 })
@@ -192,7 +192,7 @@ test('80/20: crew share other than 80 splits the contract accordingly', () => {
 // ── the list ──────────────────────────────────────────────────────────────
 
 test('assessJobs: mixed types sort Behind, Watch, On track, then unmeasured', () => {
-  const today = '2025-09-12'
+  const today = '2025-09-10'
   const jobs: JobRow[] = [
     dayRate({ id: 'ok', name: 'B day rate ok' }),
     eightyTwenty({ id: 'nosov', name: 'A no sov' }),

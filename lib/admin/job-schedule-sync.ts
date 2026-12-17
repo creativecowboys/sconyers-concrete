@@ -26,7 +26,7 @@ export type SavedJob = {
 /**
  * What the job detail page says about the schedule after a save. Carried in
  * the redirect so the server action stays stateless.
- *   scheduled=<n>       n weekday rows written for the crew
+ *   scheduled=<n>       n day rows written for the crew
  *   schedule=failed     the job saved but the crew_events write did not
  *   schedule=too-long   the span is over MAX_SCHEDULED_DAYS, nothing written
  */
@@ -36,11 +36,11 @@ export type ScheduleOutcome = { scheduled: number } | { schedule: 'failed' | 'to
  * Keeps this job's own crew (the Crew line) in step with crew / start / finish.
  * The plan is worked out in lib/admin/schedule-plan.ts (tested there).
  *
- * Create: one row per weekday from start through finish, past days included —
+ * Create: one row per day (weekends included) from start through finish, past days included —
  * a job entered a week late still gets its history.
  * Edit: only when crew, start or finish changed. Delete the PREVIOUS Crew-line
  * crew's rows on this job dated today or later, then write the new Crew-line
- * crew's weekdays from max(start, today) through finish. Past rows are never
+ * crew's days from max(start, today) through finish. Past rows are never
  * touched: they are the days-on-site history the home widget is built on.
  *
  * Any other crew booked on this job (from the calendar or the Crews page) is

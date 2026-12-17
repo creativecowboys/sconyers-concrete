@@ -28,7 +28,7 @@ export default async function AdminHome({
   const supabase = await createClient()
   const office = profile.role === 'office'
 
-  // Job health: day-rate jobs measure crew days on site vs working days
+  // Job health: day-rate jobs measure crew days on site vs days
   // planned; 80/20 jobs measure SOV % complete vs the schedule.
   // "Today" is Georgia's today — a 9pm upload must not roll into tomorrow.
   const today = todayInGeorgia()
@@ -263,10 +263,8 @@ async function loadPicker(
 const SCHED_ERRORS: Record<string, string> = {
   dates: 'Those dates did not work — the finish has to be on or after the start.',
   crew: 'Pick a crew.',
-  job: 'Pick a job. If it just got deleted, reload the page.',
-  title: 'Say what the crew is booked for, or pick a job.',
+  job: 'Pick the job the crew is on. If it just got deleted, reload the page.',
   name: 'Give the new job a name.',
-  weekend: 'That span is only a weekend. Tick Saturdays and Sundays, or pick a weekday.',
   'too-long': 'That is more than a year of days. Pick a shorter span.',
   save: 'Could not save that. Try again; if it keeps failing, tell Creative Cowboys.',
 }

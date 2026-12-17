@@ -46,23 +46,20 @@ export default function CalendarScheduler({
   const [start, setStart] = useState(today)
   const [days, setDays] = useState(1)
   const [end, setEnd] = useState(today)
-  const [weekends, setWeekends] = useState(false)
   const [jobId, setJobId] = useState('')
   const [formKey, setFormKey] = useState(0)
 
-  // Weekends only count for a crew booking; a job's schedule is always Mon–Fri.
-  const wk = mode === 'crew' && weekends
-
+  // Every day counts, weekends included (Dave, Dec 17: "weekends need to be
+  // scheduled the same as a weekday, lets not skip them").
   function switchMode(next: 'crew' | 'job') {
     setMode(next)
     setJobId('')
-    if (days > 0) setEnd(spanEnd(start, days, next === 'crew' && weekends))
   }
 
   function open(day: string) {
     setStart(day)
     setDays(1)
-    setEnd(spanEnd(day, 1, wk))
+    setEnd(spanEnd(day, 1))
     setJobId('')
     setFormKey((k) => k + 1)
     dialogRef.current?.showModal()
@@ -71,16 +68,12 @@ export default function CalendarScheduler({
   // Keep the finish date in step with the quick picks.
   function pickSpan(n: number) {
     setDays(n)
-    setEnd(spanEnd(start, n, wk))
+    setEnd(spanEnd(start, n))
   }
   function changeStart(value: string) {
     if (!value) return
     setStart(value)
-    setEnd(spanEnd(value, days || 1, wk))
-  }
-  function changeWeekends(on: boolean) {
-    setWeekends(on)
-    setEnd(spanEnd(start, days, on))
+    setEnd(spanEnd(value, days || 1))
   }
   function changeEnd(value: string) {
     if (!value) return
@@ -88,10 +81,12 @@ export default function CalendarScheduler({
     setDays(0) // typed by hand: no chip is "the" span any more
   }
 
-  const workDays = useMemo(() => spanDates(start, end, wk).length, [start, end, wk])
+  const dayCount = useMemo(() => spanDates(start, end).length, [start, end])
   const badEnd = end < start
   const crewMode = mode === 'crew'
-  const blocked = badEnd || (crewMode && workDays === 0)
+  // A crew always goes on a job (Dave, Dec 17: "the crews should not be able
+  // to be on the caledar, without being attached to a job").
+  const blocked = badEnd || (crewMode && (!jobId || jobs.length === 0))
 
   // Close on a click on the backdrop, like every other dialog people know.
   useEffect(() => {
@@ -171,20 +166,17 @@ export default function CalendarScheduler({
                 ) : null}
               </label>
               <label className="adm-field">
-                <span className="adm-field-label">On which job</span>
-                <select name="job_id" value={jobId} onChange={(e) => setJobId(e.target.value)}>
-                  <option value="">Not a job (shop day, training…)</option>
+                <span className="adm-field-label">On which job <span className="adm-req">*</span></span>
+                <select name="job_id" required value={jobId} onChange={(e) => setJobId(e.target.value)}>
+                  <option value="" disabled>Pick a job</option>
                   {jobs.map((j) => (
                     <option key={j.id} value={j.id}>{j.name}</option>
                   ))}
                 </select>
+                {jobs.length === 0 ? (
+                  <span className="adm-field-hint">No open jobs yet. Use Schedule a job to start one.</span>
+                ) : null}
               </label>
-              {!jobId ? (
-                <label className="adm-field">
-                  <span className="adm-field-label">What for <span className="adm-req">*</span></span>
-                  <input type="text" name="title" required maxLength={200} placeholder="e.g. Shop day" />
-                </label>
-              ) : null}
             </>
           ) : (
             <>
@@ -218,7 +210,7 @@ export default function CalendarScheduler({
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
-                <span className="adm-field-hint">With a crew, every working day goes on that crew&apos;s calendar.</span>
+                <span className="adm-field-hint">With a crew, every day goes on that crew&apos;s calendar, weekends included.</span>
               </label>
             </>
           )}
@@ -251,19 +243,12 @@ export default function CalendarScheduler({
             </label>
           </div>
 
-          {crewMode ? (
-            <label className="adm-check">
-              <input type="checkbox" name="weekends" checked={weekends} onChange={(e) => changeWeekends(e.target.checked)} />
-              <span>Working Saturdays and Sundays too</span>
-            </label>
-          ) : null}
-
           <div className={blocked ? 'adm-sched-sum adm-sched-sum-bad' : 'adm-sched-sum'}>
             {badEnd
               ? 'The finish is before the start.'
-              : crewMode && workDays === 0
-                ? 'That span is only a weekend. Tick Saturdays and Sundays, or pick a weekday.'
-                : `${pretty(start)} → ${pretty(end)} · ${workDays} ${wk ? 'day' : 'working day'}${workDays === 1 ? '' : 's'}`}
+              : crewMode && !jobId
+                ? 'Pick the job this crew is on.'
+                : `${pretty(start)} → ${pretty(end)} · ${dayCount} ${dayCount === 1 ? 'day' : 'days'}`}
           </div>
 
           <div className="adm-dialog-actions">
