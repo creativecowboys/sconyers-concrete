@@ -5,13 +5,8 @@
  * (app/admin/_actions/calendar.ts) both call it after saving a job.
  */
 
-import {
-  MAX_SCHEDULED_DAYS,
-  crewEventRows,
-  scheduleChanged,
-  weekdayDates,
-  type ScheduleKey,
-} from '@/lib/admin/crew-schedule'
+import { MAX_SCHEDULED_DAYS, crewEventRows, type ScheduleKey } from '@/lib/admin/crew-schedule'
+import { planCrewSync } from '@/lib/admin/schedule-plan'
 import { todayInGeorgia } from '@/lib/admin/format'
 import type { createClient } from '@/lib/supabase/server'
 
@@ -38,18 +33,19 @@ export type SavedJob = {
 export type ScheduleOutcome = { scheduled: number } | { schedule: 'failed' | 'too-long' } | null
 
 /**
- * Keeps this job's generated crew_events in step with crew / start / finish.
+ * Keeps this job's own crew (the Crew line) in step with crew / start / finish.
+ * The plan is worked out in lib/admin/schedule-plan.ts (tested there).
  *
  * Create: one row per weekday from start through finish, past days included —
  * a job entered a week late still gets its history.
- * Edit: only when crew, start or finish changed. Delete THIS job's rows dated
- * today or later, then regenerate from max(start, today) through finish. Past
- * rows are never touched: they are the days-on-site history the home widget
- * is built on. Clearing the crew is the same path with nothing to regenerate.
+ * Edit: only when crew, start or finish changed. Delete the PREVIOUS Crew-line
+ * crew's rows on this job dated today or later, then write the new Crew-line
+ * crew's weekdays from max(start, today) through finish. Past rows are never
+ * touched: they are the days-on-site history the home widget is built on.
  *
- * Only rows with job_id = this job are ever deleted. That does include an
- * entry the office typed on the Crews page and tied to this job, if it is
- * dated today or later — flagged in the PR for Dave.
+ * Any other crew booked on this job (from the calendar or the Crews page) is
+ * left exactly as it is — Dec 17 fix: those used to be wiped on every date
+ * change. The home calendar shows them as days over / under the job instead.
  */
 export async function syncCrewSchedule(
   supabase: Supabase,
@@ -59,12 +55,33 @@ export async function syncCrewSchedule(
 ): Promise<ScheduleOutcome> {
   const today = todayInGeorgia()
 
-  if (previous) {
-    if (!scheduleChanged(previous, job)) return null
+  // Days the new crew already has on this job (only read when the crew is
+  // changing), so they are neither wiped nor written twice.
+  let newCrewBooked: string[] = []
+  if (previous && job.crew_id && job.crew_id !== (previous.crew_id ?? null)) {
+    const { data, error } = await supabase
+      .from('crew_events')
+      .select('starts_on')
+      .eq('job_id', job.id)
+      .eq('crew_id', job.crew_id)
+      .gte('starts_on', today)
+      .limit(2000)
+    if (error) {
+      console.error('[admin/jobs] schedule read failed:', error.message)
+      return { schedule: 'failed' }
+    }
+    newCrewBooked = (data ?? []).map((row: { starts_on: string }) => row.starts_on)
+  }
+
+  const plan = planCrewSync(previous, job, today, newCrewBooked)
+  if (!plan) return null
+
+  if (plan.clearCrewId) {
     const { error } = await supabase
       .from('crew_events')
       .delete()
       .eq('job_id', job.id)
+      .eq('crew_id', plan.clearCrewId)
       .gte('starts_on', today)
     if (error) {
       console.error('[admin/jobs] schedule clear failed:', error.message)
@@ -72,13 +89,11 @@ export async function syncCrewSchedule(
     }
   }
 
-  if (!job.crew_id || !job.start_date || !job.end_date) return null
+  if (!plan.crewId || !job.start_date || !job.end_date) return null
+  if (plan.dates.length === 0) return newCrewBooked.length > 0 ? null : { scheduled: 0 }
+  if (plan.dates.length > MAX_SCHEDULED_DAYS) return { schedule: 'too-long' }
 
-  const dates = weekdayDates(job.start_date, job.end_date, previous ? today : undefined)
-  if (dates.length === 0) return { scheduled: 0 }
-  if (dates.length > MAX_SCHEDULED_DAYS) return { schedule: 'too-long' }
-
-  const rows = crewEventRows({ ...job, crew_id: job.crew_id }, dates, createdBy)
+  const rows = crewEventRows({ ...job, crew_id: plan.crewId }, plan.dates, createdBy)
   const { error } = await supabase.from('crew_events').insert(rows)
   if (error) {
     console.error('[admin/jobs] schedule write failed:', error.message)
