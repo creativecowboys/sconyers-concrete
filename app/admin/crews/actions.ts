@@ -92,10 +92,16 @@ export async function createCrewEvent(formData: FormData) {
   redirect(isIsoDate(back) ? `/admin/schedule?week=${back}` : '/admin/crews')
 }
 
+/**
+ * Remove one entry from a crew's board. No redirect: the Crews page refreshes
+ * in place and keeps its scroll, so Dave can remove one after another without
+ * being sent back to the top (Dec 17: "it needs to just stay on the card, so i
+ * can keep removing as needed").
+ */
 export async function deleteCrewEvent(formData: FormData) {
   await requireOffice()
   const id = text(formData, 'id')
-  if (!id) redirect('/admin/crews')
+  if (!id) return
 
   const supabase = await createClient()
   const { error } = await supabase.from('crew_events').delete().eq('id', id)
@@ -103,7 +109,8 @@ export async function deleteCrewEvent(formData: FormData) {
 
   revalidatePath('/admin/crews')
   revalidatePath('/admin/schedule')
-  redirect('/admin/crews')
+  revalidatePath('/admin')
+  revalidatePath('/admin/jobs', 'layout')
 }
 
 export async function updateCrew(formData: FormData) {
