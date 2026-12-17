@@ -38,8 +38,13 @@ create table if not exists public.admin_invites (
   email       text primary key,
   role        text not null default 'field' check (role in ('office', 'field')),
   full_name   text,
+  -- Text-message sign-in (Dec 17): digits with country code, no "+", the way
+  -- Supabase Auth keeps phones, e.g. 17705551234.
+  phone       text,
   created_at  timestamptz not null default now()
 );
+alter table public.admin_invites add column if not exists phone text;
+create unique index if not exists admin_invites_phone_idx on public.admin_invites (phone) where phone is not null;
 
 comment on table public.admin_invites is
   'Allowlist of emails permitted to sign in. Add a row before inviting someone.';
@@ -60,13 +65,28 @@ language sql
 immutable
 as $$ select lower(trim(p_email)) $$;
 
--- Keep admin_invites.email normalised so the lookups below always hit.
+-- Phones as digits with the country code; a plain 10-digit number is US.
+create or replace function public.normalize_phone(p_phone text)
+returns text
+language sql
+immutable
+as $$
+  select case
+    when length(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g')) = 10
+      then '1' || regexp_replace(p_phone, '\D', '', 'g')
+    when length(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g')) = 0 then null
+    else regexp_replace(p_phone, '\D', '', 'g')
+  end
+$$;
+
+-- Keep admin_invites.email and .phone normalised so the lookups below always hit.
 create or replace function public.admin_invites_normalize()
 returns trigger
 language plpgsql
 as $$
 begin
   new.email := public.normalize_email(new.email);
+  new.phone := public.normalize_phone(new.phone);
   return new;
 end;
 $$;
@@ -86,23 +106,38 @@ as $$
 declare
   v_invite public.admin_invites%rowtype;
 begin
-  select * into v_invite
-  from public.admin_invites
-  where email = public.normalize_email(new.email);
+  -- Email sign-in matches the allowlist by email; text-message sign-in by phone.
+  if coalesce(new.email, '') <> '' then
+    select * into v_invite
+    from public.admin_invites
+    where email = public.normalize_email(new.email);
+  end if;
+  if v_invite.email is null and coalesce(new.phone, '') <> '' then
+    select * into v_invite
+    from public.admin_invites
+    where phone = public.normalize_phone(new.phone);
+  end if;
 
-  if not found then
-    raise exception 'not_allowed: % is not on the Sconyers admin allowlist', new.email
+  if v_invite.email is null then
+    raise exception 'not_allowed: % is not on the Sconyers admin allowlist', coalesce(new.email, new.phone)
       using errcode = '42501';
   end if;
 
   insert into public.profiles (id, email, full_name, role)
   values (
     new.id,
-    public.normalize_email(new.email),
+    v_invite.email,
     coalesce(v_invite.full_name, new.raw_user_meta_data ->> 'full_name'),
     v_invite.role
   )
   on conflict (id) do nothing;
+
+  -- Someone who signs in by email first: put their phone on the account too,
+  -- so a text-message sign-in later lands in the same account.
+  if coalesce(new.phone, '') = '' and v_invite.phone is not null
+     and not exists (select 1 from auth.users where phone = v_invite.phone) then
+    update auth.users set phone = v_invite.phone, phone_confirmed_at = now() where id = new.id;
+  end if;
 
   return new;
 end;
@@ -130,6 +165,47 @@ $$;
 
 revoke all on function public.is_allowed_email(text) from public;
 grant execute on function public.is_allowed_email(text) to anon, authenticated;
+
+-- Same check for text-message sign-in (Dec 17), before a code is sent.
+create or replace function public.is_allowed_phone(p_phone text)
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.admin_invites
+    where phone is not null and phone = public.normalize_phone(p_phone)
+  );
+$$;
+
+revoke all on function public.is_allowed_phone(text) from public;
+grant execute on function public.is_allowed_phone(text) to anon, authenticated;
+
+-- When the office puts a phone on someone's login, put it on their existing
+-- account too, so signing in by text opens the same account (same role, same
+-- history) instead of starting a new one.
+create or replace function public.admin_invites_sync_phone()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.phone is not null
+     and not exists (select 1 from auth.users where phone = new.phone and lower(email) is distinct from new.email) then
+    update auth.users
+    set phone = new.phone, phone_confirmed_at = coalesce(phone_confirmed_at, now())
+    where lower(email) = new.email and phone is distinct from new.phone;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists admin_invites_sync_phone on public.admin_invites;
+create trigger admin_invites_sync_phone
+  after insert or update of phone on public.admin_invites
+  for each row execute function public.admin_invites_sync_phone();
 
 -- Role helpers. SECURITY DEFINER so RLS policies can call them without
 -- recursing into the profiles policies.

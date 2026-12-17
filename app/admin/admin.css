@@ -1749,3 +1749,12 @@ a.adm-row:hover {
 .adm-ptr-busy .adm-ptr-icon { animation: adm-ptr-spin 0.8s linear infinite; }
 @keyframes adm-ptr-spin { to { transform: rotate(360deg); } }
 @media (min-width: 1024px) { .adm-ptr { top: 1rem; } }
+
+/* Sign-in phones on the Crews page (Dec 17). */
+.adm-phone-edit {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+.adm-phone-edit input { flex: 1 1 auto; min-width: 0; max-width: 16rem; }

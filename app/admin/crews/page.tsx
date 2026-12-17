@@ -5,6 +5,7 @@ import type { Crew } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
 import { isIsoDate } from '@/lib/admin/week'
 import { boardRuns } from '@/lib/admin/crew-runs'
+import { formatPhone } from '@/lib/admin/phone'
 import { lastWorkDay } from '@/lib/admin/job-ranges'
 import { readRanges } from '@/lib/admin/job-ranges-server'
 import CrewHeader from './CrewHeader'
@@ -14,6 +15,7 @@ import SubmitButton from '../_components/SubmitButton'
 import {
   createCrew,
   addCrewLogin,
+  setLoginPhone,
   createCrewEvent,
   deleteCrewEvent,
   removeCrewLogin,
@@ -44,6 +46,13 @@ const ERRORS: Record<string, string> = {
   'login-email': 'Type a full email address for the crew login.',
   'login-office': 'That email is an office login, so it stays as it is. Use another email for the crew login.',
   'login-save': 'The crew login did not save. Try again.',
+}
+
+/** Shown in the Sign-in phones section, next to the list. */
+const PHONE_ERRORS: Record<string, string> = {
+  'login-phone': 'That does not look like a cell number. Type all ten digits, area code first.',
+  'phone-taken': 'That number is already on someone else’s login. Each person needs their own cell number.',
+  'phone-db': 'Phones need a one-time database update before they can save. Ask Creative Cowboys for it.',
 }
 
 type LoginRow = { email: string; full_name: string | null; signedIn: boolean }
@@ -79,6 +88,7 @@ export default async function CrewsPage({
   const supabase = await createClient()
 
   const loginNote = pick('login')
+  const phoneNote = pick('phone')
   const loginWho = pick('who') ?? ''
 
   const [{ data: crews }, { data: events }, { data: jobs }, { data: invites }, { data: fieldProfiles }] = await Promise.all([
@@ -134,6 +144,17 @@ export default async function CrewsPage({
     (a.full_name || a.email).localeCompare(b.full_name || b.email)
   )
 
+  // Every login on the staff list, office and crew, for Sign-in phones.
+  const { data: phoneRows, error: phoneReadError } = await supabase
+    .from('admin_invites')
+    .select('email, full_name, role, phone')
+    .order('email')
+    .limit(500)
+  const phoneList = ((phoneRows ?? []) as { email: string; full_name: string | null; role: string; phone: string | null }[])
+    .slice()
+    .sort((a, b) => (a.full_name || a.email).localeCompare(b.full_name || b.email))
+  const phoneError = error && PHONE_ERRORS[error] ? PHONE_ERRORS[error] : null
+
   const crewList = (crews ?? []) as Crew[]
   const eventList = (events ?? []) as EventRow[]
 
@@ -151,7 +172,7 @@ export default async function CrewsPage({
       </div>
 
       {error ? (
-        <div className="adm-note adm-note-bad adm-mb">{ERRORS[error] ?? ERRORS.save}</div>
+        PHONE_ERRORS[error] ? null : <div className="adm-note adm-note-bad adm-mb">{ERRORS[error] ?? ERRORS.save}</div>
       ) : null}
       {saved ? <div className="adm-note adm-note-ok adm-mb">Crew name saved.</div> : null}
       {deleted ? (
@@ -345,8 +366,8 @@ export default async function CrewsPage({
       <p className="adm-small adm-muted adm-mb">
         A crew login sees the schedule (to look at only), the drawings in Docs
         and photo upload. It does not see the job board or any billing. They
-        sign in at <strong>{origin}/admin/login</strong> with the email you
-        add here and get a sign-in link by email.
+        sign in at <strong>{origin}/admin/login</strong> with a code texted to
+        the cell number you add here, or with a link sent to their email.
       </p>
 
       {loginNote === 'added' ? (
@@ -400,10 +421,69 @@ export default async function CrewsPage({
           <span className="adm-field-label">Name</span>
           <input type="text" name="full_name" placeholder="Who it is" autoComplete="off" />
         </label>
+        <label className="adm-field">
+          <span className="adm-field-label">Cell phone (to sign in by text)</span>
+          <input type="tel" name="phone" placeholder="(770) 555-1234" autoComplete="off" inputMode="tel" />
+        </label>
         <SubmitButton className="adm-btn adm-btn-block" pendingLabel="Adding…">
           Add crew login
         </SubmitButton>
       </form>
+
+      <h2 className="adm-mt-lg adm-mb" id="phones">Sign-in phones</h2>
+      <p className="adm-small adm-muted adm-mb">
+        Everyone signs in with a code texted to the cell number here. Someone
+        with no number can still sign in with their email. Changing a number
+        never changes anyone&apos;s access.
+      </p>
+      {phoneNote ? (
+        <div className="adm-note adm-note-ok adm-mb">
+          {phoneNote === 'saved' ? 'Number saved' : 'Number removed'} for {loginWho || 'that login'}.
+        </div>
+      ) : null}
+      {phoneError ? (
+        <div className="adm-note adm-note-bad adm-mb">
+          {loginWho ? <strong>{loginWho}: </strong> : null}
+          {phoneError}
+        </div>
+      ) : null}
+      <div className="adm-card adm-mb">
+        {phoneReadError ? (
+          <p className="adm-small adm-muted">
+            Sign-in phones need a one-time database update first. Until then,
+            everyone signs in with their email.
+          </p>
+        ) : phoneList.length === 0 ? (
+          <p className="adm-small adm-muted">No one is on the staff list yet.</p>
+        ) : (
+          <div className="adm-stack">
+            {phoneList.map((row) => (
+              <form key={row.email} action={setLoginPhone} className="adm-row adm-phone-row">
+                <div className="adm-row-title">
+                  <span>{row.full_name || row.email}</span>
+                  <span className="adm-badge">{row.role === 'office' ? 'Office' : 'Crew'}</span>
+                </div>
+                {row.full_name ? <div className="adm-row-meta">{row.email}</div> : null}
+                <input type="hidden" name="email" value={row.email} />
+                <div className="adm-phone-edit">
+                  <input
+                    type="tel"
+                    name="phone"
+                    inputMode="tel"
+                    autoComplete="off"
+                    defaultValue={formatPhone(row.phone)}
+                    placeholder="No number yet"
+                    aria-label={`Cell phone for ${row.full_name || row.email}`}
+                  />
+                  <SubmitButton className="adm-btn adm-btn-sm" pendingLabel="Saving…">
+                    Save
+                  </SubmitButton>
+                </div>
+              </form>
+            ))}
+          </div>
+        )}
+      </div>
     </>
   )
 }

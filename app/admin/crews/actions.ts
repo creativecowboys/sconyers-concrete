@@ -8,6 +8,7 @@ import { everyDay } from '@/lib/admin/crew-range'
 import { skipBreaks } from '@/lib/admin/job-ranges'
 import { loadSpans } from '@/lib/admin/job-ranges-server'
 import { isIsoDate } from '@/lib/admin/week'
+import { normalizePhone } from '@/lib/admin/phone'
 
 function text(formData: FormData, key: string) {
   const value = formData.get(key)
@@ -197,6 +198,9 @@ export async function addCrewLogin(formData: FormData) {
   const email = cleanEmail(formData)
   if (!email) redirect('/admin/crews?error=login-email#logins')
   const fullName = text(formData, 'full_name') || null
+  const rawPhone = text(formData, 'phone')
+  const phone = normalizePhone(rawPhone)
+  if (rawPhone && !phone) redirect('/admin/crews?error=login-phone#logins')
 
   const supabase = await createClient()
   const [{ data: invite }, { data: profile }] = await Promise.all([
@@ -209,10 +213,10 @@ export async function addCrewLogin(formData: FormData) {
 
   const { error } = await supabase
     .from('admin_invites')
-    .upsert({ email, role: 'field', full_name: fullName }, { onConflict: 'email' })
+    .upsert({ email, role: 'field', full_name: fullName, ...(phone ? { phone } : {}) }, { onConflict: 'email' })
   if (error) {
     console.error('[admin/crews] add crew login failed:', error.message)
-    redirect('/admin/crews?error=login-save#logins')
+    redirect(`/admin/crews?error=${error.code === '23505' ? 'phone-taken' : phone && /phone/i.test(error.message) ? 'phone-db' : 'login-save'}#logins`)
   }
   // Someone removed earlier and added back: let them in again.
   if (profile) {
@@ -247,4 +251,34 @@ export async function removeCrewLogin(formData: FormData) {
 
   revalidatePath('/admin/crews')
   redirect(`/admin/crews?login=removed&who=${encodeURIComponent(email)}#logins`)
+}
+
+/**
+ * The cell number someone signs in with by text (Dave, Dec 17: "lets change
+ * login to SMS code"). Works for every login, office and crew; it changes
+ * only the phone, never anyone's role. Empty clears it. Office only.
+ */
+export async function setLoginPhone(formData: FormData) {
+  await requireOffice()
+  const email = cleanEmail(formData)
+  if (!email) redirect('/admin/crews#phones')
+  const raw = text(formData, 'phone')
+  const phone = normalizePhone(raw)
+  if (raw && !phone) redirect(`/admin/crews?error=login-phone&who=${encodeURIComponent(email)}#phones`)
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('admin_invites')
+    .update({ phone: phone || null })
+    .eq('email', email)
+    .select('email')
+  if (error) {
+    console.error('[admin/crews] set login phone failed:', error.message)
+    const kind = error.code === '23505' ? 'phone-taken' : /phone/i.test(error.message) ? 'phone-db' : 'login-save'
+    redirect(`/admin/crews?error=${kind}&who=${encodeURIComponent(email)}#phones`)
+  }
+  if (!data?.length) redirect(`/admin/crews?error=login-save&who=${encodeURIComponent(email)}#phones`)
+
+  revalidatePath('/admin/crews')
+  redirect(`/admin/crews?phone=${phone ? 'saved' : 'cleared'}&who=${encodeURIComponent(email)}#phones`)
 }

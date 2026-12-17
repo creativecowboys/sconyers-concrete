@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { getOrigin } from '@/lib/admin/origin'
 import { isSupabaseConfigured } from '@/lib/supabase/env'
 import { createClient } from '@/lib/supabase/server'
+import { cleanCode, e164, normalizePhone } from '@/lib/admin/phone'
 
 /** Only these are honoured as a post-login destination — no open redirects. */
 function safeNext(value: FormDataEntryValue | null) {
@@ -56,4 +57,64 @@ export async function requestMagicLink(formData: FormData) {
   }
 
   redirect(`/admin/login?sent=${encodeURIComponent(email)}`)
+}
+
+/**
+ * Text-message sign-in, step 1 (Dave, Dec 17: "lets change login to SMS code,
+ * use cowboys twilio"). Supabase Auth sends the code through the Twilio
+ * account set up in Supabase (Authentication → Sign In / Providers → Phone);
+ * no Twilio keys live in this app. Like the email link, a code is only sent to
+ * a number on the staff list, and the next screen looks the same either way.
+ */
+export async function requestSmsCode(formData: FormData) {
+  const raw = typeof formData.get('phone') === 'string' ? (formData.get('phone') as string) : ''
+  const phone = normalizePhone(raw)
+  const next = safeNext(formData.get('next'))
+  const keep = next === '/admin' ? '' : `&next=${encodeURIComponent(next)}`
+
+  if (!phone) redirect(`/admin/login?error=phone${keep}`)
+  if (!isSupabaseConfigured()) redirect('/admin/login?error=unconfigured')
+
+  const supabase = await createClient()
+  const { data: allowed, error: rpcError } = await supabase.rpc('is_allowed_phone', { p_phone: phone })
+  if (rpcError) {
+    console.error('[admin/login] phone allowlist check failed:', rpcError.message)
+    // Most likely the one-time database update for phones has not run yet.
+    redirect(`/admin/login?error=sms-off${keep}`)
+  }
+
+  if (allowed === true) {
+    const { error } = await supabase.auth.signInWithOtp({
+      phone: e164(phone),
+      options: { shouldCreateUser: true, channel: 'sms' },
+    })
+    if (error) {
+      console.error('[admin/login] sms signInWithOtp failed:', error.message)
+      // Texting is not switched on in Supabase yet, or Twilio refused it.
+      if (/provider|disabled|not enabled|twilio|sms/i.test(error.message)) {
+        redirect(`/admin/login?error=sms-off${keep}`)
+      }
+      if (/rate|too many|seconds/i.test(error.message)) redirect(`/admin/login?error=wait${keep}`)
+    }
+  }
+
+  redirect(`/admin/login?code=${phone}${keep}`)
+}
+
+/** Text-message sign-in, step 2: the code they got by text. */
+export async function verifySmsCode(formData: FormData) {
+  const phone = normalizePhone(typeof formData.get('phone') === 'string' ? (formData.get('phone') as string) : '')
+  const token = cleanCode(typeof formData.get('token') === 'string' ? (formData.get('token') as string) : '')
+  const next = safeNext(formData.get('next'))
+  const keep = next === '/admin' ? '' : `&next=${encodeURIComponent(next)}`
+  if (!phone) redirect(`/admin/login?error=phone${keep}`)
+  if (!token) redirect(`/admin/login?code=${phone}&error=code${keep}`)
+
+  const supabase = await createClient()
+  const { error } = await supabase.auth.verifyOtp({ phone: e164(phone), token, type: 'sms' })
+  if (error) {
+    console.error('[admin/login] sms verifyOtp failed:', error.message)
+    redirect(`/admin/login?code=${phone}&error=code${keep}`)
+  }
+  redirect(next)
 }
