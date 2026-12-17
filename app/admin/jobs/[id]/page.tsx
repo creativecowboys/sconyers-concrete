@@ -16,6 +16,7 @@ import {
 } from '@/lib/admin/types'
 import { createClient } from '@/lib/supabase/server'
 import SovEditor from '../SovEditor'
+import JobDates from './JobDates'
 
 type Search = Record<string, string | string[] | undefined>
 
@@ -57,6 +58,8 @@ export default async function JobDetailPage({
   // Set by the save action: how the crew calendar came out of that save.
   const scheduled = Number(first(search.scheduled))
   const scheduleProblem = first(search.schedule)
+  // Set by the date pencil when it could not save.
+  const datesProblem = first(search.dates_error)
 
   // RLS already limits the field to their own rows, so these queries are safe
   // to run for both roles without a role branch.
@@ -130,6 +133,17 @@ export default async function JobDetailPage({
         </div>
       ) : null}
 
+      {datesProblem ? (
+        <div className="adm-note adm-note-warn adm-mb">
+          <strong>The dates did not change.</strong>{' '}
+          {datesProblem === 'order'
+            ? 'The finish was before the start.'
+            : datesProblem === 'missing'
+              ? 'Pick both a start and a finish.'
+              : 'Something went wrong saving them. Try the pencil again.'}
+        </div>
+      ) : null}
+
       <div className="adm-stack adm-mb">
         <Link
           href={`/admin/upload?job=${job.id}`}
@@ -170,7 +184,15 @@ export default async function JobDetailPage({
           <div>
             <dt>Dates</dt>
             <dd>
-              {formatDate(job.start_date)} → {formatDate(job.end_date)}
+              <JobDates
+                // New dates after a save remount it, so the editor closes.
+                key={`${job.start_date}|${job.end_date}|${datesProblem ?? ''}`}
+                jobId={job.id}
+                start={job.start_date}
+                end={job.end_date}
+                hasCrew={Boolean(job.crew_id)}
+                canEdit={profile.role === 'office'}
+              />
             </dd>
           </div>
           <div>

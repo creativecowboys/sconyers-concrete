@@ -774,6 +774,16 @@ a.adm-row:hover {
 }
 .adm-dl dd { font-size: 1rem; }
 .adm-dl dd.adm-multiline { white-space: pre-wrap; }
+/* DATES row: the value with a pencil beside it, and the inline editor it opens. */
+.adm-dates-view { display: inline-flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.adm .adm-tool-btn.adm-dates-pencil { width: 2.25rem; height: 2.25rem; margin: -0.4rem 0; color: var(--adm-accent); }
+.adm .adm-tool-btn.adm-dates-pencil:hover { background: var(--adm-accent-soft); border-color: transparent; color: var(--adm-accent); }
+.adm-dates-edit { display: grid; gap: 0.7rem; max-width: 32rem; }
+.adm-dates-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.adm-dates-fields .adm-field { margin-bottom: 0; }
+.adm-dates-bump { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.adm-dates-edit .adm-sched-sum { margin: 0; }
+.adm-dates-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 
 /* ── LOGIN ───────────────────────────────────────────────────────────────── */
 .adm-login-wrap {
@@ -1603,6 +1613,13 @@ a.adm-row:hover {
 .adm-sched-dialog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
 .adm-sched-dialog-head h3 { font-family: var(--adm-display); font-size: 1.8rem !important; line-height: 1; margin: 0; }
 .adm-sched-dialog-head .adm-eyebrow { margin-bottom: 0.25rem; }
+/* Big, easy-to-tap close X (Dave, Dec 16: "its so small"). */
+.adm .adm-tool-btn.adm-dialog-close {
+  flex: none; width: 3rem; height: 3rem; margin: -0.35rem -0.5rem 0 0;
+  border-radius: 999px; background: var(--adm-surface-2); border-color: var(--adm-line); color: var(--adm-ink);
+}
+.adm .adm-tool-btn.adm-dialog-close:hover { background: var(--adm-line); }
+.adm-dialog-close svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
 .adm-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 1.1rem; border-radius: 0.75rem; background: #efeee9; }
 .adm .adm-seg button {
   min-height: 2.75rem; border: 0; border-radius: 0.5625rem; background: transparent;

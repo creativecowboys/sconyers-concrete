@@ -133,8 +133,16 @@ export default function CalendarScheduler({
               <p className="adm-eyebrow">Schedule</p>
               <h3 id="adm-sched-title">{pretty(start)}</h3>
             </div>
-            <button type="button" className="adm-tool-btn" aria-label="Close" onClick={() => dialogRef.current?.close()}>
-              ✕
+            <button
+              type="button"
+              className="adm-tool-btn adm-dialog-close"
+              aria-label="Close"
+              title="Close"
+              onClick={() => dialogRef.current?.close()}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
             </button>
           </div>
 

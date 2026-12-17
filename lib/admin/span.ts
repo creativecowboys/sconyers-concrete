@@ -64,3 +64,20 @@ export const SPAN_PRESETS: { label: string; days: number }[] = [
   { label: '2 weeks', days: 10 },
   { label: '1 month', days: 22 },
 ]
+
+/**
+ * `iso` moved by `n` working days (Mon–Fri), forward or back. The job page's
+ * date pencil uses it for "+1 day" / "−1 day" on the finish, so a crew's run
+ * stretches or shrinks by a day they actually work. A weekend start first
+ * steps onto the nearest working day in the direction of travel.
+ */
+export function shiftWorkdays(iso: string, n: number) {
+  const step = n < 0 ? -1 : 1
+  let left = Math.abs(Math.trunc(n))
+  let day = iso
+  for (let guard = 0; guard < 800 && left > 0; guard++) {
+    day = addDays(day, step)
+    if (!isWeekendIso(day)) left -= 1
+  }
+  return day
+}

@@ -7,6 +7,7 @@ import { type ScheduleKey } from '@/lib/admin/crew-schedule'
 import { syncCrewSchedule, type ScheduleOutcome } from '@/lib/admin/job-schedule-sync'
 import { dollarsToCents, parsePercent } from '@/lib/admin/money'
 import { JOB_STATUSES, JOB_TYPES, type JobStatus, type JobType } from '@/lib/admin/types'
+import { isIsoDate } from '@/lib/admin/week'
 import { createClient } from '@/lib/supabase/server'
 
 function text(formData: FormData, key: string) {
@@ -129,6 +130,61 @@ export async function updateJob(formData: FormData) {
     { ...values, id },
     profile.id,
     previous ?? { crew_id: null, start_date: null, end_date: null }
+  )
+
+  revalidatePath('/admin')
+  revalidatePath('/admin/jobs')
+  revalidatePath(`/admin/jobs/${id}`)
+  revalidatePath('/admin/crews')
+  revalidatePath('/admin/schedule')
+  redirect(detailUrl(id, outcome))
+}
+
+/**
+ * The pencil next to DATES on the job page (Dave, Dec 17: "a quick way to
+ * extend or shorten the date range of the crew"). Changes only start and
+ * finish, then runs the same schedule sync as saving the full job form: the
+ * job's own crew days from today on are rebuilt to match the new range, and
+ * days already worked are left as history. Office only.
+ */
+export async function updateJobDates(formData: FormData) {
+  const profile = await requireOffice()
+
+  const id = text(formData, 'id')
+  if (!id) redirect('/admin/jobs')
+
+  const start = text(formData, 'start_date')
+  const end = text(formData, 'end_date')
+  if (!isIsoDate(start) || !isIsoDate(end)) redirect(`/admin/jobs/${id}?dates_error=missing`)
+  if (end < start) redirect(`/admin/jobs/${id}?dates_error=order`)
+
+  const supabase = await createClient()
+  const { data: previous } = await supabase
+    .from('jobs')
+    .select('name, address, city, crew_id, start_date, end_date')
+    .eq('id', id)
+    .maybeSingle<ScheduleKey & { name: string; address: string | null; city: string | null }>()
+  if (!previous) redirect('/admin/jobs')
+
+  const { error } = await supabase.from('jobs').update({ start_date: start, end_date: end }).eq('id', id)
+  if (error) {
+    console.error('[admin/jobs] date update failed:', error.message)
+    redirect(`/admin/jobs/${id}?dates_error=save`)
+  }
+
+  const outcome = await syncCrewSchedule(
+    supabase,
+    {
+      id,
+      name: previous.name,
+      address: previous.address,
+      city: previous.city,
+      crew_id: previous.crew_id,
+      start_date: start,
+      end_date: end,
+    },
+    profile.id,
+    { crew_id: previous.crew_id, start_date: previous.start_date, end_date: previous.end_date }
   )
 
   revalidatePath('/admin')
