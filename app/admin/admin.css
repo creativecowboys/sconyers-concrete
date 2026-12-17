@@ -1726,3 +1726,26 @@ a.adm-row:hover {
 .adm-dates-add > summary::-webkit-details-marker { display: none; }
 .adm-dates-add[open] > summary { margin-bottom: 0.6rem; }
 .adm-dates-add .adm-check { margin: 0.5rem 0; }
+
+/* Pull down to refresh on phones (Dec 17). */
+.adm-ptr {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 3.25rem);
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  font-size: 0.85rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+.adm-ptr-icon { display: inline-block; font-size: 1.15rem; line-height: 1; color: var(--adm-accent); }
+.adm-ptr-busy .adm-ptr-icon { animation: adm-ptr-spin 0.8s linear infinite; }
+@keyframes adm-ptr-spin { to { transform: rotate(360deg); } }
+@media (min-width: 1024px) { .adm-ptr { top: 1rem; } }

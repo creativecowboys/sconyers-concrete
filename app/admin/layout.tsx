@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { displayName, getProfile } from '@/lib/admin/auth'
 import AdminNav from './_components/AdminNav'
 import Icon from './_components/Icons'
+import PullToRefresh from './_components/PullToRefresh'
 import { signOut } from './_actions/session'
 import './admin.css'
 
@@ -90,6 +91,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <main className="adm-main">{children}</main>
 
       <AdminNav role={profile.role} variant="tabs" />
+      <PullToRefresh />
     </div>
   )
 }
