@@ -315,12 +315,23 @@ export default function CalendarScheduler({
               <label className="adm-field">
                 <span className="adm-field-label">Crew</span>
                 <select name="crew_id" defaultValue="">
-                  <option value="">{pickedJob?.crew_id ? 'Keep the crew it has' : 'No crew yet'}</option>
+                  <option value="">
+                    {pickedJob?.start_date && jobAction === 'add'
+                      ? 'No crew yet'
+                      : pickedJob?.crew_id
+                        ? 'Keep the crew it has'
+                        : 'No crew yet'}
+                  </option>
+                  {pickedJob?.start_date && jobAction === 'add' ? (
+                    <option value="all">Every crew already on this job</option>
+                  ) : null}
                   {crews.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
-                <span className="adm-field-hint">With a crew, every day goes on that crew&apos;s calendar, weekends included.</span>
+                <span className="adm-field-hint">
+                  Optional. With no crew, the job still shows on the calendar and you can add a crew later.
+                </span>
               </label>
             </>
           )}

@@ -612,8 +612,9 @@ export async function scheduleJobDays(formData: FormData) {
   const end = text(formData, 'end') || start
   if (!isIsoDate(start) || !isIsoDate(end)) backTo({ days_error: 'missing' })
   if (end < start) backTo({ days_error: 'order' })
-  const crewId = text(formData, 'crew_id')
-  if (crewId && !/^[0-9a-f-]{36}$/i.test(crewId)) backTo({ days_error: 'save' })
+  const crewPick = text(formData, 'crew_id')
+  if (crewPick && crewPick !== 'all' && !/^[0-9a-f-]{36}$/i.test(crewPick)) backTo({ days_error: 'save' })
+  const crewId = crewPick === 'all' ? '' : crewPick
 
   const supabase = await createClient()
   const { data: job } = await supabase
@@ -635,7 +636,7 @@ export async function scheduleJobDays(formData: FormData) {
 
   if (text(formData, 'job_action') !== 'move' && (job.start_date || job.end_date)) {
     if (status !== job.status) await supabase.from('jobs').update({ status }).eq('id', id)
-    const result = await addDaysToJob(supabase, { id, ...job }, start, end, crewId || null, profile.id)
+    const result = await addDaysToJob(supabase, { id, ...job }, start, end, crewPick === 'all' ? 'all' : crewId || null, profile.id)
     refreshJob(id)
     if (!result.ok) backTo({ days_error: result.error })
     else backTo({ days_added: `${start}_${end}`, crew_days: String(result.crewDays) })

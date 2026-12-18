@@ -2,8 +2,10 @@
  * Adds days to a job that already has dates, as one more stretch of work,
  * and books crews on them (Dec 18, Josh: scheduling the same job again "replaces
  * previous date"). Used by the calendar's Schedule a job and by Schedule days
- * on the job page and the job board. The crew picked gets the days; with no
- * crew picked, every crew already on the job (and its Crew line) does.
+ * on the job page and the job board. The crew picked gets the days; 'all'
+ * books every crew already on the job (and its Crew line); null books no crew,
+ * so the job is on the calendar with no crew yet (Dave, Dec 18: "They need to
+ * be able to have a job go on the calendar without a crew.").
  */
 
 import { MAX_SCHEDULED_DAYS } from '@/lib/admin/crew-schedule'
@@ -33,7 +35,7 @@ export async function addDaysToJob(
   job: AddDaysJob,
   start: string,
   end: string,
-  crewId: string | null,
+  crewId: string | 'all' | null,
   createdBy: string
 ): Promise<AddDaysResult> {
   const newDays = everyDay(start, end)
@@ -52,6 +54,8 @@ export async function addDaysToJob(
     }
   }
 
+  if (crewId === null) return { ok: true, crewDays: 0 }
+
   const { data: rows, error: readError } = await readAll<{ crew_id: string; starts_on: string; ends_on: string | null }>(
     (from, to) =>
       supabase
@@ -67,9 +71,10 @@ export async function addDaysToJob(
     return { ok: false, error: 'crew-move' }
   }
   const byCrew = new Map<string, { starts_on: string; ends_on: string | null }[]>()
-  for (const id of crewId ? [crewId] : job.crew_id ? [job.crew_id] : []) byCrew.set(id, [])
+  const one = crewId === 'all' ? null : crewId
+  for (const id of one ? [one] : job.crew_id ? [job.crew_id] : []) byCrew.set(id, [])
   for (const row of rows) {
-    if (crewId && row.crew_id !== crewId) continue
+    if (one && row.crew_id !== one) continue
     const list = byCrew.get(row.crew_id) ?? []
     list.push(row)
     byCrew.set(row.crew_id, list)

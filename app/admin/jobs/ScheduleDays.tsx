@@ -10,7 +10,9 @@ import { scheduleJobDays } from './actions'
  * "Can you also do this on the job card? On the job page?"). Works like the
  * calendar's Schedule a job: on a job that already has dates, the days are
  * added as one more stretch unless "Move the job" is picked, and the crew
- * picked gets them (or, with none picked, every crew already on the job).
+ * picked gets them. "No crew yet" puts the days on the calendar with no crew
+ * (Dave, Dec 18: "They need to be able to have a job go on the calendar
+ * without a crew.").
  */
 export default function ScheduleDays({
   jobId,
@@ -75,7 +77,8 @@ export default function ScheduleDays({
           <label className="adm-field">
             <span className="adm-field-label">Crew</span>
             <select name="crew_id" defaultValue="" aria-label={`Crew for ${jobName}`}>
-              <option value="">{adding ? 'Every crew already on this job' : 'Keep the crews it has'}</option>
+              <option value="">{adding ? 'No crew yet' : 'Keep the crews it has'}</option>
+              {adding ? <option value="all">Every crew already on this job</option> : null}
               {crews.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}

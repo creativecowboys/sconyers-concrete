@@ -180,7 +180,7 @@ export default function HomeCalendar({
                           ))}
                         </div>
                       ) : g.job && !g.job.undated ? (
-                        <div className="adm-cal-grp-none">No crew booked</div>
+                        <div className="adm-cal-grp-none">No crew yet</div>
                       ) : null}
                     </div>
                   ))}

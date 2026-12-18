@@ -180,7 +180,9 @@ export async function scheduleFromCalendar(formData: FormData) {
 
   if (mode === 'job') {
     const jobId = text(formData, 'job_id')
-    const crewId = text(formData, 'crew_id')
+    const crewPick = text(formData, 'crew_id')
+    // 'all' = every crew already on the job (adding days only).
+    const crewId = crewPick === 'all' ? '' : crewPick
     if (crewId && !UUID.test(crewId)) back({ sched_error: 'crew' })
 
     const today = todayInGeorgia()
@@ -230,7 +232,14 @@ export async function scheduleFromCalendar(formData: FormData) {
     // these days ADDED as one more stretch, unless "Move the job" was picked.
     if (text(formData, 'job_action') !== 'move' && (previous.start_date || previous.end_date)) {
       if (previous.status === 'bidding') await supabase.from('jobs').update({ status: liveStatus }).eq('id', jobId)
-      const result = await addDaysToJob(supabase, { id: jobId, ...previous }, start, end, crewId || null, profile.id)
+      const result = await addDaysToJob(
+        supabase,
+        { id: jobId, ...previous },
+        start,
+        end,
+        crewPick === 'all' ? 'all' : crewId || null,
+        profile.id
+      )
       refresh()
       revalidatePath(`/admin/jobs/${jobId}`)
       if (!result.ok) back({ sched_error: result.error, from: start })

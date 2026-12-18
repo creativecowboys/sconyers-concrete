@@ -215,7 +215,14 @@ async function loadCalendar(
   const last = days[days.length - 1]
   // A crew login sees its own crew's jobs and days only; one with no crew, none.
   const NONE = '00000000-0000-0000-0000-000000000000'
-  let jobQuery = supabase.from('jobs').select('id, name, start_date, end_date').in('status', ['active', 'upcoming'])
+  // Awarded jobs ('bidding' in the database) with dates show too (Dec 18,
+  // Dave: "They need to be able to have a job go on the calendar without a
+  // crew"): before, a job only reached the calendar once a crew was booked or
+  // it was marked Active or Upcoming.
+  let jobQuery = supabase
+    .from('jobs')
+    .select('id, name, start_date, end_date')
+    .in('status', ['active', 'upcoming', 'bidding'])
   let eventQuery = supabase
     .from('crew_events')
     .select('id, crew_id, job_id, title, starts_on, ends_on, crews(name), jobs(name, start_date)')
