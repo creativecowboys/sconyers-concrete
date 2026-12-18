@@ -321,6 +321,7 @@ const SCHED_ERRORS: Record<string, string> = {
   name: 'Give the new job a name.',
   'too-long': 'That is more than three years of days. Pick a shorter span.',
   save: 'Could not save that. Try again; if it keeps failing, tell Creative Cowboys.',
+  'ranges-db': 'Adding more dates to a job needs a one-time database update first. Ask Creative Cowboys for it.',
   'crew-move': 'The job’s dates saved, but the crews’ days on the calendar did not change. Open the job and use Change dates on each crew, or try again.',
   'rain-db': 'Rain days need a one-time database update before they can save. Ask Creative Cowboys for it.',
 }
@@ -336,6 +337,14 @@ function scheduleNote(params: Search): { tone: 'ok' | 'bad'; text: string } | nu
   const booked = Number(one('booked'))
   if (booked > 0) return { tone: 'ok', text: `Crew booked for ${booked} day${booked === 1 ? '' : 's'}. It is on their calendar feed too.` }
   if (one('booked') === '0') return { tone: 'ok', text: 'That crew already had every one of those days on this job.' }
+  const addedDays = one('job_added')
+  if (addedDays !== undefined) {
+    const crewDays = Number(one('crew_days') ?? 0)
+    return {
+      tone: 'ok',
+      text: `Days added to the job; its other dates are kept.${crewDays > 0 ? ` ${crewDays} crew day${crewDays === 1 ? '' : 's'} booked.` : ''}`,
+    }
+  }
   if (one('job_saved')) return { tone: 'ok', text: 'Job dates saved.' }
   const rained = Number(one('rain'))
   if (one('rain') !== undefined) {

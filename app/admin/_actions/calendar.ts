@@ -6,7 +6,8 @@ import { requireOffice } from '@/lib/admin/auth'
 import { MAX_SCHEDULED_DAYS, type ScheduleKey } from '@/lib/admin/crew-schedule'
 import { todayInGeorgia } from '@/lib/admin/format'
 import { syncCrewSchedule } from '@/lib/admin/job-schedule-sync'
-import { daysToAdd } from '@/lib/admin/crew-range'
+import { daysToAdd, everyDay } from '@/lib/admin/crew-range'
+import { readAll } from '@/lib/admin/read-all'
 import { skipBreaks } from '@/lib/admin/job-ranges'
 import { loadSpans } from '@/lib/admin/job-ranges-server'
 import { spanDates } from '@/lib/admin/span'
@@ -223,6 +224,73 @@ export async function scheduleFromCalendar(formData: FormData) {
       .eq('id', jobId)
       .maybeSingle<ScheduleKey & { name: string; address: string | null; city: string | null; status: JobStatus }>()
     if (!previous) back({ sched_error: 'job' })
+
+    // Dec 18 (Josh: "it still replaces to whatever the current date is you set
+    // on job and replaces previous date"): a job that already has dates gets
+    // these days ADDED as one more stretch, unless "Move the job" was picked.
+    if (text(formData, 'job_action') !== 'move' && (previous.start_date || previous.end_date)) {
+      const spans = await loadSpans(supabase, { id: jobId, start_date: previous.start_date, end_date: previous.end_date })
+      const covered = new Set(spans.flatMap((s) => everyDay(s.start, s.end)))
+      const newDays = everyDay(start, end)
+      if (newDays.length > MAX_SCHEDULED_DAYS) back({ sched_error: 'too-long' })
+      if (newDays.some((d) => !covered.has(d))) {
+        const { error: rangeError } = await supabase
+          .from('job_date_ranges')
+          .insert({ job_id: jobId, starts_on: start, ends_on: end, created_by: profile.id })
+        if (rangeError) {
+          console.error('[admin/calendar] add job dates failed:', rangeError.message)
+          back({ sched_error: noTable(rangeError.code) ? 'ranges-db' : 'save' })
+        }
+      }
+      if (previous.status === 'bidding') await supabase.from('jobs').update({ status: liveStatus }).eq('id', jobId)
+
+      // The crew picked, or else every crew already on the job, gets the days.
+      const { data: rows, error: readError } = await readAll<{ crew_id: string; starts_on: string; ends_on: string | null }>(
+        (from, to) =>
+          supabase
+            .from('crew_events')
+            .select('crew_id, starts_on, ends_on')
+            .eq('job_id', jobId)
+            .order('starts_on')
+            .order('id')
+            .range(from, to)
+      )
+      if (readError) {
+        console.error('[admin/calendar] crew read failed:', readError.message)
+        back({ sched_error: 'crew-move' })
+      }
+      const byCrew = new Map<string, { starts_on: string; ends_on: string | null }[]>()
+      for (const id of crewId ? [crewId] : previous.crew_id ? [previous.crew_id] : []) byCrew.set(id, [])
+      for (const row of rows) {
+        if (crewId && row.crew_id !== crewId) continue
+        const list = byCrew.get(row.crew_id) ?? []
+        list.push(row)
+        byCrew.set(row.crew_id, list)
+      }
+      const location = [previous.address, previous.city].filter(Boolean).join(', ') || null
+      const insert = [...byCrew].flatMap(([id, list]) =>
+        daysToAdd(list, start, end).map((day) => ({
+          crew_id: id,
+          job_id: jobId,
+          title: previous.name,
+          location,
+          starts_on: day,
+          ends_on: null,
+          created_by: profile.id,
+        }))
+      )
+      for (let i = 0; i < insert.length; i += 500) {
+        const { error: bookError } = await supabase.from('crew_events').insert(insert.slice(i, i + 500))
+        if (bookError) {
+          console.error('[admin/calendar] crew booking for added days failed:', bookError.message)
+          refresh()
+          back({ sched_error: 'crew-move', from: start })
+        }
+      }
+      refresh()
+      revalidatePath(`/admin/jobs/${jobId}`)
+      back({ job_added: jobId, crew_days: String(insert.length), from: start })
+    }
 
     const next = {
       start_date: start,

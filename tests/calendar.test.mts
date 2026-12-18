@@ -51,7 +51,7 @@ test('layoutWeeks: each job keeps its crews on the rows right under it', () => {
   assert.equal(lane('job-q'), 2)
   assert.equal(lane('b|q'), 3)
   assert.equal(layoutWeeks(days, items)[0].boxes.length, 2)
-  assert.equal(w0.find((s) => s.key.startsWith('a|p'))!.label, 'A')
+  assert.equal(w0.find((s) => s.key.startsWith('a|p'))!.label, 'A · Providence')
 })
 
 test('a job with crews but no dates gets a dashed header over its crews', () => {

@@ -188,8 +188,9 @@ export function buildItems(days: string[], jobs: CalJob[], events: CalEvent[], l
   for (const [key, { ev, days: booked }] of groups) {
     if (booked.size === 0) continue
     const group = ev.job_id ?? `t:${ev.crew_id}|${ev.title}`
-    // Under its own job bar the crew name is enough.
-    const label = ev.job_id ? ev.crew_name : `${ev.crew_name} · ${ev.title}`
+    // The job's name on the crew bar too (Josh, Dec 18: "it doesn't show what
+    // job they are on in schedule until I click on them").
+    const label = `${ev.crew_name} · ${ev.job_id ? (ev.job_name ?? ev.title) : ev.title}`
     const finish = ev.job_id ? jobEnd.get(ev.job_id) : undefined
     const crewLast = ev.job_id ? crewEnd.get(`${ev.crew_id}|${ev.job_id}`) : undefined
     const offBy = finish && crewLast ? crewOffBy(crewLast, finish) ?? undefined : undefined
