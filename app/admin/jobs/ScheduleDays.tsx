@@ -31,6 +31,10 @@ export default function ScheduleDays({
   open?: boolean
   today: string
 }) {
+  // A plain button rather than <details>, and its own class name: the first
+  // version reused "adm-sched-days", which the schedule board hides on wide
+  // screens, so the button never showed on a computer (Dec 18).
+  const [shown, setShown] = useState(open)
   const [start, setStart] = useState(today)
   const [end, setEnd] = useState('')
   const [action, setAction] = useState<'add' | 'move'>('add')
@@ -39,8 +43,16 @@ export default function ScheduleDays({
   const adding = hasDates && action === 'add'
 
   return (
-    <details className={from === 'board' ? 'adm-jobcard-quick adm-sched-days' : 'adm-dates-add adm-sched-days'} open={open}>
-      <summary>+ Schedule days</summary>
+    <div className={from === 'board' ? 'adm-schedule-days adm-schedule-days-board' : 'adm-schedule-days'}>
+      <button
+        type="button"
+        className="adm-schedule-days-btn"
+        aria-expanded={shown}
+        onClick={() => setShown((v) => !v)}
+      >
+        {shown ? 'Close' : hasDates ? '+ Schedule more days' : '+ Schedule days'}
+      </button>
+      {shown ? (
       <form action={scheduleJobDays} className={from === 'board' ? 'adm-jobcard-quick-form' : 'adm-dates-edit'}>
         <input type="hidden" name="id" value={jobId} />
         <input type="hidden" name="from" value={from} />
@@ -94,6 +106,7 @@ export default function ScheduleDays({
           {adding ? 'Add these days' : 'Save dates'}
         </SubmitButton>
       </form>
-    </details>
+      ) : null}
+    </div>
   )
 }

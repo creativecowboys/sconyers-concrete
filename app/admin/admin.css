@@ -1801,3 +1801,15 @@ a.adm-row:hover {
 /* Job board card: its stretches of work and the crews on each (Dec 18). */
 .adm-jobcard-stretches { list-style: none; margin: 0.4rem 0 0; padding: 0 0.2rem; display: grid; gap: 0.2rem; font-size: 0.9rem; }
 .adm-jobcard-stretch-dates { font-weight: 650; }
+
+/* "+ Schedule more days" on the job page and job board cards (Dec 18). */
+.adm-schedule-days { margin-top: 0.7rem; display: grid; gap: 0.7rem; justify-items: start; }
+.adm-schedule-days-board { padding: 0 0.2rem; }
+.adm-schedule-days .adm-check { margin: 0; }
+.adm-schedule-days form { width: 100%; }
+.adm .adm-schedule-days-btn {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.45rem 1rem;
+  border: 1.5px solid var(--adm-accent); border-radius: 999px; background: var(--adm-surface);
+  color: var(--adm-accent); font: inherit; font-weight: 700; cursor: pointer;
+}
+.adm .adm-schedule-days-btn:hover { background: var(--adm-accent-soft); }
