@@ -5,7 +5,8 @@ import Icon from '../../_components/Icons'
 import SubmitButton from '../../_components/SubmitButton'
 import { formatDate } from '@/lib/admin/format'
 import { shiftDays, spanDates } from '@/lib/admin/span'
-import { addJobRange, clearJobDates, removeJobRange, updateJobDates, updateJobRange } from '../actions'
+import { clearJobDates, removeJobRange, updateJobDates, updateJobRange } from '../actions'
+import ScheduleDays from '../ScheduleDays'
 
 /**
  * The DATES row on the job page, with a pencil beside it (Dave, Dec 17: "a
@@ -27,6 +28,9 @@ export default function JobDates({
   crewCount = hasCrew ? 1 : 0,
   extras = [],
   canEdit,
+  jobName = 'this job',
+  crews = [],
+  today,
 }: {
   jobId: string
   start: string | null
@@ -37,6 +41,10 @@ export default function JobDates({
   /** extra stretches of dates (job_date_ranges) */
   extras?: { id: string; starts_on: string; ends_on: string | null }[]
   canEdit: boolean
+  jobName?: string
+  /** active crews, for Schedule days */
+  crews?: { id: string; name: string }[]
+  today: string
 }) {
   const [editing, setEditing] = useState(false)
   // Dec 18: Josh put a second stretch into the pencil, which replaced the
@@ -94,13 +102,15 @@ export default function JobDates({
           ))}
         </ul>
       ) : null}
-      {canEdit && start ? (
-        <AddMoreDates
+      {canEdit ? (
+        <ScheduleDays
           key={adding ? 'open' : 'closed'}
           open={adding}
           jobId={jobId}
-          crewCount={crewCount}
-          after={lastEnd(start, end, extras)}
+          jobName={jobName}
+          hasDates={Boolean(start || end)}
+          crews={crews}
+          today={today}
         />
       ) : null}
       </>
@@ -132,7 +142,7 @@ export default function JobDates({
       {start ? (
         <div className="adm-dates-replace-note">
           <span>
-            <strong>This replaces the job&apos;s dates.</strong> Coming back after a break? Add the new days instead.
+            <strong>This replaces the job&apos;s dates.</strong> Coming back after a break? Use Schedule days to add them.
           </span>
           <button
             type="button"
@@ -142,7 +152,7 @@ export default function JobDates({
               setAdding(true)
             }}
           >
-            + Add more dates instead
+            + Schedule days instead
           </button>
         </div>
       ) : null}
@@ -220,15 +230,6 @@ function spanLabel(start: string | null, end: string | null) {
   return `${formatDate(start)} → ${formatDate(end)}`
 }
 
-/** The last day of work so far, so new dates start after it. */
-function lastEnd(start: string, end: string | null, extras: { starts_on: string; ends_on: string | null }[]) {
-  let last = end && end >= start ? end : start
-  for (const r of extras) {
-    const e = r.ends_on && r.ends_on >= r.starts_on ? r.ends_on : r.starts_on
-    if (e > last) last = e
-  }
-  return last
-}
 
 /** The pencil on one later stretch: change its start / finish (Dec 18). */
 function EditRange({ jobId, range }: { jobId: string; range: { id: string; starts_on: string; ends_on: string | null } }) {
@@ -278,70 +279,3 @@ function EditRange({ jobId, range }: { jobId: string; range: { id: string; start
   )
 }
 
-/** "+ Add more dates": one more stretch of work after a break. */
-function AddMoreDates({
-  jobId,
-  crewCount,
-  after,
-  open = false,
-}: {
-  jobId: string
-  crewCount: number
-  after: string
-  open?: boolean
-}) {
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const bad = Boolean(from && to && to < from)
-  const days = from && !bad ? spanDates(from, to || from).length : 0
-  return (
-    <details className="adm-dates-add" open={open}>
-      <summary>+ Add more dates (after a break)</summary>
-      <form action={addJobRange} className="adm-dates-edit">
-        <input type="hidden" name="id" value={jobId} />
-        <div className="adm-dates-fields">
-          <label className="adm-field">
-            <span className="adm-field-label">Starts</span>
-            <input
-              type="date"
-              name="start"
-              required
-              value={from}
-              min={shiftDays(after, 1)}
-              autoFocus={open}
-              onChange={(event) => setFrom(event.target.value)}
-            />
-          </label>
-          <label className="adm-field">
-            <span className="adm-field-label">Finishes (empty = one day)</span>
-            <input
-              type="date"
-              name="end"
-              value={to}
-              min={from || undefined}
-              onChange={(event) => setTo(event.target.value)}
-            />
-          </label>
-        </div>
-        {crewCount > 0 ? (
-          <label className="adm-check">
-            <input type="checkbox" name="book_crews" defaultChecked />{' '}
-            <span>
-              Also book {crewCount === 1 ? 'the crew' : `the ${crewCount} crews`} on this job for these days
-            </span>
-          </label>
-        ) : null}
-        <p className={`adm-sched-sum ${bad ? 'adm-sched-sum-bad' : ''}`}>
-          {bad
-            ? 'The finish is before the start.'
-            : days > 0
-              ? `${days} more ${days === 1 ? 'day' : 'days'}, weekends included. The days in between stay off the calendar.`
-              : 'Pick when the work starts again.'}
-        </p>
-        <SubmitButton className="adm-btn adm-btn-primary adm-btn-sm" pendingLabel="Adding…">
-          Add dates
-        </SubmitButton>
-      </form>
-    </details>
-  )
-}

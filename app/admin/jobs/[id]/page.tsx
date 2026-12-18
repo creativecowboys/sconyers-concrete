@@ -241,6 +241,7 @@ export default async function JobDetailPage({
         </div>
       ) : null}
 
+      {daysNote((key) => first(search[key]))}
       {rangeChanged ? (
         <div className="adm-note adm-note-ok adm-mb">
           <strong>Dates changed.</strong> The crews on those dates moved with them.
@@ -385,6 +386,9 @@ export default async function JobDetailPage({
                 crewCount={crewCount}
                 extras={extras}
                 canEdit={profile.role === 'office'}
+                jobName={job.name}
+                crews={((crews ?? []) as { id: string; name: string }[]).map(({ id, name }) => ({ id, name }))}
+                today={today}
               />
             </dd>
           </div>
@@ -557,4 +561,47 @@ export default async function JobDetailPage({
       )}
     </>
   )
+}
+
+/** The line after "Schedule days" saves (Dec 18). */
+function daysNote(get: (key: string) => string | undefined) {
+  const added = get('days_added')
+  const moved = get('days_moved')
+  const problem = get('days_error')
+  if (problem) {
+    const text =
+      problem === 'order'
+        ? 'The finish was before the start.'
+        : problem === 'missing'
+          ? 'Pick a start date.'
+          : problem === 'too-long'
+            ? 'That is more than three years of days.'
+            : problem === 'ranges-db'
+              ? 'Adding more dates to a job needs a one-time database update first. Ask Creative Cowboys for it.'
+              : problem === 'crew-move'
+                ? 'The dates saved, but the crews’ days did not all change. Use Change dates on each crew below.'
+                : 'Try again.'
+    return (
+      <div className="adm-note adm-note-warn adm-mb">
+        <strong>The days did not save.</strong> {text}
+      </div>
+    )
+  }
+  if (added) {
+    const n = Number(get('crew_days') ?? 0)
+    return (
+      <div className="adm-note adm-note-ok adm-mb">
+        <strong>Days added.</strong> The job keeps its other dates.
+        {n > 0 ? ` ${n} crew day${n === 1 ? '' : 's'} booked.` : ' No crew was booked on them; pick a crew next time to book one.'}
+      </div>
+    )
+  }
+  if (moved) {
+    return (
+      <div className="adm-note adm-note-ok adm-mb">
+        <strong>Job moved to the new dates.</strong> Its crews moved with it.
+      </div>
+    )
+  }
+  return null
 }

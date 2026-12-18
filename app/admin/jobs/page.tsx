@@ -5,6 +5,10 @@ import { todayInGeorgia } from '@/lib/admin/format'
 import { JOB_COLUMNS, type Job } from '@/lib/admin/types'
 import JobCard from '../_components/JobCard'
 import QuickCrew from './QuickCrew'
+import ScheduleDays from './ScheduleDays'
+import { readAll } from '@/lib/admin/read-all'
+import { rowDays } from '@/lib/admin/crew-range'
+import { jobSpans } from '@/lib/admin/job-ranges'
 import { lastWorkDay } from '@/lib/admin/job-ranges'
 import { readRanges } from '@/lib/admin/job-ranges-server'
 import { createClient } from '@/lib/supabase/server'
@@ -61,12 +65,34 @@ export default async function JobsPage({
   // Every crew booked on each job, not only the job's Crew line, so a crew
   // added from the card shows on it straight away.
   const { data: bookingRows } = jobs.length
-    ? await supabase
-        .from('crew_events')
-        .select('job_id, crew_id')
-        .in('job_id', jobs.map((job) => job.id))
-        .limit(10000)
+    ? await readAll<{ job_id: string | null; crew_id: string; starts_on: string; ends_on: string | null }>((from, to) =>
+        supabase
+          .from('crew_events')
+          .select('job_id, crew_id, starts_on, ends_on')
+          .in('job_id', jobs.map((job) => job.id))
+          .order('starts_on')
+          .order('id')
+          .range(from, to)
+      )
     : { data: [] }
+  // Each open job's stretches of work and the crews on each (Dave, Dec 18).
+  const crewDays = new Map<string, Map<string, Set<string>>>()
+  for (const row of (bookingRows ?? []) as { job_id: string | null; crew_id: string; starts_on: string; ends_on: string | null }[]) {
+    if (!row.job_id) continue
+    const byCrew = crewDays.get(row.job_id) ?? new Map<string, Set<string>>()
+    const set = byCrew.get(row.crew_id) ?? new Set<string>()
+    for (const d of rowDays(row)) set.add(d)
+    byCrew.set(row.crew_id, set)
+    crewDays.set(row.job_id, byCrew)
+  }
+  const stretches = (job: Job) =>
+    jobSpans(job, moreDates.get(job.id) ?? []).map((span) => {
+      const names = [...(crewDays.get(job.id) ?? new Map<string, Set<string>>())]
+        .filter(([, days]) => [...days].some((d) => d >= span.start && d <= span.end))
+        .map(([id]) => crewName.get(id) ?? 'Crew')
+        .sort()
+      return { ...span, crews: names }
+    })
   const crewsOnJob = new Map<string, Set<string>>()
   for (const job of jobs) if (job.crew_id) crewsOnJob.set(job.id, new Set([job.crew_id]))
   for (const row of (bookingRows ?? []) as { job_id: string | null; crew_id: string }[]) {
@@ -108,6 +134,7 @@ export default async function JobsPage({
         </div>
       ) : null}
 
+      {crewJob ? daysNote((key) => one(key)) : null}
       {crewSaved ? (
         <div className="adm-note adm-note-ok adm-mb">
           <strong>{crewSaved.slice(0, 80)}</strong> is on {crewJobName ?? 'the job'}
@@ -166,6 +193,26 @@ export default async function JobsPage({
                 lastDay={lastWorkDay(job, moreDates.get(job.id) ?? [])}
                 moreRanges={moreDates.get(job.id)?.length ?? 0}
               />
+              {stretches(job).length ? (
+                <ul className="adm-jobcard-stretches">
+                  {stretches(job).map((st) => (
+                    <li key={st.start}>
+                      <span className="adm-jobcard-stretch-dates">{shortSpan(st.start, st.end)}</span>
+                      <span className="adm-muted"> · {st.crews.length ? st.crews.join(', ') : 'no crew yet'}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {job.status !== 'complete' ? (
+                <ScheduleDays
+                  jobId={job.id}
+                  jobName={job.name}
+                  hasDates={Boolean(job.start_date || job.end_date)}
+                  crews={activeCrews}
+                  from="board"
+                  today={today}
+                />
+              ) : null}
               {job.status !== 'complete' ? (
                 <QuickCrew
                   jobId={job.id}
@@ -206,4 +253,58 @@ export default async function JobsPage({
       ) : null}
     </>
   )
+}
+
+/** The line after "Schedule days" saves (Dec 18). */
+function daysNote(get: (key: string) => string | undefined) {
+  const added = get('days_added')
+  const moved = get('days_moved')
+  const problem = get('days_error')
+  if (problem) {
+    const text =
+      problem === 'order'
+        ? 'The finish was before the start.'
+        : problem === 'missing'
+          ? 'Pick a start date.'
+          : problem === 'too-long'
+            ? 'That is more than three years of days.'
+            : problem === 'ranges-db'
+              ? 'Adding more dates to a job needs a one-time database update first. Ask Creative Cowboys for it.'
+              : problem === 'crew-move'
+                ? 'The dates saved, but the crews’ days did not all change. Use Change dates on each crew below.'
+                : 'Try again.'
+    return (
+      <div className="adm-note adm-note-warn adm-mb">
+        <strong>The days did not save.</strong> {text}
+      </div>
+    )
+  }
+  if (added) {
+    const n = Number(get('crew_days') ?? 0)
+    return (
+      <div className="adm-note adm-note-ok adm-mb">
+        <strong>Days added.</strong> The job keeps its other dates.
+        {n > 0 ? ` ${n} crew day${n === 1 ? '' : 's'} booked.` : ' No crew was booked on them; pick a crew next time to book one.'}
+      </div>
+    )
+  }
+  if (moved) {
+    return (
+      <div className="adm-note adm-note-ok adm-mb">
+        <strong>Job moved to the new dates.</strong> Its crews moved with it.
+      </div>
+    )
+  }
+  return null
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** "Dec 21" or "Dec 28 – Dec 31". */
+function shortSpan(start: string, end: string) {
+  const one = (iso: string) => {
+    const [, m, d] = iso.split('-').map(Number)
+    return `${MONTHS[m - 1]} ${d}`
+  }
+  return end > start ? `${one(start)} – ${one(end)}` : one(start)
 }

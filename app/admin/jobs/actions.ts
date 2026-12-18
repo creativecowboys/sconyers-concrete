@@ -9,6 +9,7 @@ import { jobSpans } from '@/lib/admin/job-ranges'
 import { noTable, readRanges } from '@/lib/admin/job-ranges-server'
 import { todayInGeorgia } from '@/lib/admin/format'
 import { writeScope } from '@/lib/admin/job-scope'
+import { addDaysToJob } from '@/lib/admin/job-days'
 import { moveCrewsWithJob, syncCrewSchedule, type ScheduleOutcome } from '@/lib/admin/job-schedule-sync'
 import { dollarsToCents, parsePercent } from '@/lib/admin/money'
 import { JOB_STATUSES, JOB_TYPES, type JobStatus, type JobType } from '@/lib/admin/types'
@@ -589,6 +590,73 @@ export async function addJobRange(formData: FormData) {
   const query = new URLSearchParams({ range_added: `${start}_${end}`, range_booked: String(booked) })
   if (bookFailed) query.set('range_error', 'book')
   redirect(`/admin/jobs/${id}?${query}#dates`)
+}
+
+/**
+ * "Schedule days" on the job page and on a job board card (Dave, Dec 18: "Can
+ * you also do this on the job card? On the job page?"). The same choice as the
+ * calendar's Schedule a job: on a job that already has dates, add these days
+ * as one more stretch (the default) or move the job to them; a crew picked
+ * gets the days. A job with no dates yet just gets these as its dates.
+ */
+export async function scheduleJobDays(formData: FormData) {
+  const profile = await requireOffice()
+  const id = text(formData, 'id')
+  if (!/^[0-9a-f-]{36}$/i.test(id)) redirect('/admin/jobs')
+  const board = text(formData, 'from') === 'board'
+  const backTo: (query: Record<string, string>) => never = (query) =>
+    board
+      ? redirect(`/admin/jobs?${new URLSearchParams({ ...query, job: id })}#job-${id}`)
+      : redirect(`/admin/jobs/${id}?${new URLSearchParams(query)}#dates`)
+  const start = text(formData, 'start')
+  const end = text(formData, 'end') || start
+  if (!isIsoDate(start) || !isIsoDate(end)) backTo({ days_error: 'missing' })
+  if (end < start) backTo({ days_error: 'order' })
+  const crewId = text(formData, 'crew_id')
+  if (crewId && !/^[0-9a-f-]{36}$/i.test(crewId)) backTo({ days_error: 'save' })
+
+  const supabase = await createClient()
+  const { data: job } = await supabase
+    .from('jobs')
+    .select('name, address, city, status, crew_id, start_date, end_date')
+    .eq('id', id)
+    .maybeSingle<{
+      name: string
+      address: string | null
+      city: string | null
+      status: JobStatus
+      crew_id: string | null
+      start_date: string | null
+      end_date: string | null
+    }>()
+  if (!job) redirect('/admin/jobs')
+  const today = todayInGeorgia()
+  const status: JobStatus = job.status === 'bidding' ? (start <= today ? 'active' : 'upcoming') : job.status
+
+  if (text(formData, 'job_action') !== 'move' && (job.start_date || job.end_date)) {
+    if (status !== job.status) await supabase.from('jobs').update({ status }).eq('id', id)
+    const result = await addDaysToJob(supabase, { id, ...job }, start, end, crewId || null, profile.id)
+    refreshJob(id)
+    if (!result.ok) backTo({ days_error: result.error })
+    else backTo({ days_added: `${start}_${end}`, crew_days: String(result.crewDays) })
+  }
+
+  // Move the job here, or give a job with no dates its first ones.
+  const next = { start_date: start, end_date: end, crew_id: crewId || job.crew_id, status }
+  const { error } = await supabase.from('jobs').update(next).eq('id', id)
+  if (error) {
+    console.error('[admin/jobs] schedule days failed:', error.message)
+    backTo({ days_error: 'save' })
+  }
+  const outcome = await syncCrewSchedule(
+    supabase,
+    { id, name: job.name, address: job.address, city: job.city, ...next },
+    profile.id,
+    { crew_id: job.crew_id, start_date: job.start_date, end_date: job.end_date }
+  )
+  refreshJob(id)
+  if (outcome && 'schedule' in outcome) backTo({ days_error: outcome.schedule === 'too-long' ? 'too-long' : 'crew-move' })
+  backTo({ days_moved: `${start}_${end}` })
 }
 
 /**
