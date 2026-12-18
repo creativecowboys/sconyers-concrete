@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import { SUPABASE_ANON_KEY, SUPABASE_URL } from './env'
+import { SESSION_COOKIE_OPTIONS, SUPABASE_ANON_KEY, SUPABASE_URL } from './env'
 
 /**
  * Server-side Supabase client bound to the request cookies.
@@ -15,6 +15,7 @@ export async function createClient() {
   const cookieStore = await cookies()
 
   return createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    cookieOptions: SESSION_COOKIE_OPTIONS,
     cookies: {
       getAll() {
         return cookieStore.getAll()

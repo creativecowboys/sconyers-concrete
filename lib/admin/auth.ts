@@ -42,7 +42,7 @@ export async function getProfile(): Promise<Profile | null> {
 /** Guard for every admin page. Sends anyone without a profile to the login. */
 export async function requireProfile(): Promise<Profile> {
   const profile = await getProfile()
-  if (!profile) redirect('/admin/login')
+  if (!profile) redirect('/admin/login?error=no-access')
   return profile
 }
 

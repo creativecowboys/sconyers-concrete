@@ -19,6 +19,7 @@ const ERRORS: Record<string, string> = {
   phone: 'That does not look like a phone number. Type all ten digits, area code first.',
   code: 'That code did not work. Check the text and try again, or send a new code.',
   wait: 'A code was just sent. Wait a minute before asking for another.',
+  'no-access': 'This sign-in is not on the staff list, or it was removed. Ask the office to add you.',
   'email-code': 'That code did not work. Check the newest email and try again, or send a new code.',
   'sms-off': 'Text-message sign-in is not switched on yet. Sign in with your email for now.',
 }
