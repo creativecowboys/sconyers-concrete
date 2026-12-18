@@ -1,5 +1,5 @@
-import type { EmailOtpType } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
+import { cleanTokenHash, confirmPath, emailLinkType } from '@/lib/admin/auth-link'
 import { isSupabaseConfigured } from '@/lib/supabase/env'
 import { createClient } from '@/lib/supabase/server'
 
@@ -32,13 +32,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL('/admin/login?error=expired', origin))
   }
 
-  const tokenHash = searchParams.get('token_hash')
-  const type = searchParams.get('type') as EmailOtpType | null
+  // Email link from the updated template (Dec 18). Outlook and other mail
+  // scanners open links before the person taps them, which used up the
+  // one-time link (Josh, Dec 18). So opening the link no longer signs in: it
+  // goes to a page with a "Sign in" button, and only the press uses the token.
+  const tokenHash = cleanTokenHash(searchParams.get('token_hash'))
+  const type = emailLinkType(searchParams.get('type'))
   if (tokenHash && type) {
-    const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash })
-    if (!error) return NextResponse.redirect(new URL(next, origin))
-    console.error('[admin/auth] verifyOtp failed:', error.message)
-    return NextResponse.redirect(new URL('/admin/login?error=expired', origin))
+    return NextResponse.redirect(new URL(confirmPath(tokenHash, type, next), origin))
   }
 
   return NextResponse.redirect(new URL('/admin/login?error=denied', origin))

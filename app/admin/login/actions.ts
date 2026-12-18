@@ -56,7 +56,7 @@ export async function requestMagicLink(formData: FormData) {
     if (error) console.error('[admin/login] signInWithOtp failed:', error.message)
   }
 
-  redirect(`/admin/login?sent=${encodeURIComponent(email)}`)
+  redirect(`/admin/login?sent=${encodeURIComponent(email)}${next === '/admin' ? '' : `&next=${encodeURIComponent(next)}`}`)
 }
 
 /**
@@ -115,6 +115,31 @@ export async function verifySmsCode(formData: FormData) {
   if (error) {
     console.error('[admin/login] sms verifyOtp failed:', error.message)
     redirect(`/admin/login?code=${phone}&error=code${keep}`)
+  }
+  redirect(next)
+}
+
+/**
+ * Email sign-in, step 2: the 6-digit code printed in the email (Dec 18). It
+ * works even when Outlook's link scanner has already opened the email's link,
+ * and on any device, not only the browser that asked.
+ */
+export async function verifyEmailCode(formData: FormData) {
+  const email =
+    typeof formData.get('email') === 'string' ? (formData.get('email') as string).trim().toLowerCase() : ''
+  const token = cleanCode(typeof formData.get('token') === 'string' ? (formData.get('token') as string) : '')
+  const next = safeNext(formData.get('next'))
+  const keep = next === '/admin' ? '' : `&next=${encodeURIComponent(next)}`
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) redirect(`/admin/login?via=email&error=email${keep}`)
+  const back = `/admin/login?sent=${encodeURIComponent(email)}${keep}`
+  if (!token) redirect(`${back}&error=email-code`)
+  if (!isSupabaseConfigured()) redirect('/admin/login?error=unconfigured')
+
+  const supabase = await createClient()
+  const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' })
+  if (error) {
+    console.error('[admin/login] email verifyOtp failed:', error.message)
+    redirect(`${back}&error=email-code`)
   }
   redirect(next)
 }
