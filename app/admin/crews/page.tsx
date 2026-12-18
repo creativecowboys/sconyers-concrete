@@ -43,6 +43,7 @@ const ERRORS: Record<string, string> = {
   event: 'A schedule entry needs a crew, a job, a title and a start date.',
   job: 'Pick the job the crew is on. If it just got deleted, reload the page.',
   save: 'That did not save. Try again.',
+  remove: 'That crew day did not come off the calendar. Reload the page and try again.',
   confirm: 'Confirm before deleting a crew.',
   'login-email': 'Type a full email address for the crew login.',
   'login-office': 'That email is an office login, so it stays as it is. Use another email for the crew login.',

@@ -74,7 +74,9 @@ function detailUrl(id: string, outcome: ScheduleOutcome, scopeFailed = false) {
       ? {}
       : 'scheduled' in outcome
         ? { scheduled: String(outcome.scheduled) }
-        : { schedule: outcome.schedule }
+        : 'moved' in outcome
+          ? { moved: String(outcome.moved) }
+          : { schedule: outcome.schedule }
   )
   if (scopeFailed) query.set('scope_error', 'save')
   const q = query.toString()

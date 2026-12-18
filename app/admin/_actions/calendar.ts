@@ -205,13 +205,14 @@ export async function scheduleFromCalendar(formData: FormData) {
         console.error('[admin/calendar] new job failed:', error?.message)
         back({ sched_error: 'save' })
       }
-      await syncCrewSchedule(
+      const outcome = await syncCrewSchedule(
         supabase,
         { id: data.id, name, address: null, city: null, crew_id: values.crew_id, start_date: start, end_date: end },
         profile.id,
         null
       )
       refresh()
+      if (outcome && 'schedule' in outcome) back({ sched_error: outcome.schedule === 'too-long' ? 'too-long' : 'crew-move', from: start })
       back({ job_saved: data.id, from: start })
     }
 
@@ -235,7 +236,7 @@ export async function scheduleFromCalendar(formData: FormData) {
       console.error('[admin/calendar] job dates failed:', error.message)
       back({ sched_error: 'save' })
     }
-    await syncCrewSchedule(
+    const moved = await syncCrewSchedule(
       supabase,
       { id: jobId, name: previous.name, address: previous.address, city: previous.city, ...next },
       profile.id,
@@ -243,6 +244,8 @@ export async function scheduleFromCalendar(formData: FormData) {
     )
     refresh()
     revalidatePath(`/admin/jobs/${jobId}`)
+    // Dec 18: a crew move that failed used to go by without a word.
+    if (moved && 'schedule' in moved) back({ sched_error: moved.schedule === 'too-long' ? 'too-long' : 'crew-move', from: start })
     back({ job_saved: jobId, from: start })
   }
 

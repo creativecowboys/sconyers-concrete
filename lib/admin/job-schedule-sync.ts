@@ -34,8 +34,13 @@ export type SavedJob = {
  *   scheduled=<n>       n day rows written for the crew
  *   schedule=failed     the job saved but the crew_events write did not
  *   schedule=too-long   the span is over MAX_SCHEDULED_DAYS, nothing written
+ *   moved=<n>           the job's dates changed and n crews moved with it (Dec 18)
  */
-export type ScheduleOutcome = { scheduled: number } | { schedule: 'failed' | 'too-long' } | null
+export type ScheduleOutcome =
+  | { scheduled: number }
+  | { moved: number }
+  | { schedule: 'failed' | 'too-long' }
+  | null
 
 /**
  * Keeps this job's own crew (the Crew line) in step with crew / start / finish.
@@ -209,7 +214,7 @@ export async function moveCrewsWithJob(
     byCrew.set(row.crew_id, list)
   }
 
-  let added = 0
+  let moved = 0
   const spans = jobSpans({ start_date: newSpan.start, end_date: newSpan.end }, extras)
   // The Crew-line crew with nothing booked yet gets the whole new dates.
   if (!otherStretchDays && job.crew_id && !skip.includes(job.crew_id) && !byCrew.has(job.crew_id)) {
@@ -221,7 +226,7 @@ export async function moveCrewsWithJob(
         console.error('[admin/jobs] crew-line booking failed:', insertError.message)
         return { schedule: 'failed' }
       }
-      added += dates.length
+      moved += 1
     }
   }
 
@@ -240,7 +245,7 @@ export async function moveCrewsWithJob(
         return { schedule: 'failed' }
       }
     }
-    added += plan.addDates.length
+    moved += 1
     for (let i = 0; i < plan.deleteIds.length; i += 200) {
       const { error: deleteError } = await supabase.from('crew_events').delete().in('id', plan.deleteIds.slice(i, i + 200))
       if (deleteError) {
@@ -249,5 +254,5 @@ export async function moveCrewsWithJob(
       }
     }
   }
-  return { scheduled: added }
+  return { moved }
 }

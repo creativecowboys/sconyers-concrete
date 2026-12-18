@@ -321,6 +321,7 @@ const SCHED_ERRORS: Record<string, string> = {
   name: 'Give the new job a name.',
   'too-long': 'That is more than three years of days. Pick a shorter span.',
   save: 'Could not save that. Try again; if it keeps failing, tell Creative Cowboys.',
+  'crew-move': 'The job’s dates saved, but the crews’ days on the calendar did not change. Open the job and use Change dates on each crew, or try again.',
   'rain-db': 'Rain days need a one-time database update before they can save. Ask Creative Cowboys for it.',
 }
 

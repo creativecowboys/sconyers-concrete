@@ -128,7 +128,12 @@ export async function deleteCrewEvent(formData: FormData) {
   const supabase = await createClient()
   for (let i = 0; i < ids.length; i += 200) {
     const { error } = await supabase.from('crew_events').delete().in('id', ids.slice(i, i + 200))
-    if (error) console.error('[admin/crews] delete event failed:', error.message)
+    if (error) {
+      // Dec 18: say so on screen instead of looking like it worked.
+      console.error('[admin/crews] delete event failed:', error.message)
+      revalidatePath('/admin/crews')
+      redirect('/admin/crews?error=remove')
+    }
   }
 
   revalidatePath('/admin/crews')

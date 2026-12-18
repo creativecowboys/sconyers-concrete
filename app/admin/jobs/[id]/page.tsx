@@ -70,6 +70,7 @@ export default async function JobDetailPage({
   // Set by the save action: how the crew calendar came out of that save.
   const scheduled = Number(first(search.scheduled))
   const scheduleProblem = first(search.schedule)
+  const movedCrews = first(search.moved)
   // Set by the date pencil when it could not save.
   const datesProblem = first(search.dates_error)
   // Set by the notes pencil when it could not save.
@@ -201,9 +202,17 @@ export default async function JobDetailPage({
           )}
         </div>
       ) : null}
+      {movedCrews !== undefined ? (
+        <div className="adm-note adm-note-ok adm-mb">
+          <strong>Dates saved.</strong>{' '}
+          {Number(movedCrews) > 0
+            ? `${movedCrews === '1' ? 'The crew' : `${movedCrews} crews`} on this job moved with the new dates.`
+            : 'The crews on this job already fit the new dates, so nothing on the calendar had to change.'}
+        </div>
+      ) : null}
       {scheduleProblem ? (
         <div className="adm-note adm-note-warn adm-mb">
-          <strong>The job saved, but the crew calendar did not.</strong>{' '}
+          <strong>The job&apos;s dates saved, but the crews&apos; days on the calendar did not change.</strong>{' '}
           {scheduleProblem === 'too-long'
             ? 'That is more than three years of days — check the finish date.'
             : 'Put the crew on the schedule from the Crews page, or edit the job and save again.'}
