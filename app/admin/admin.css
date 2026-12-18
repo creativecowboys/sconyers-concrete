@@ -1729,9 +1729,21 @@ a.adm-row:hover {
 .adm-dates-add { margin-top: 0.6rem; }
 .adm-dates-add > summary {
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--adm-accent);
   list-style: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.9rem;
+  border: 1.5px solid var(--adm-accent);
+  border-radius: 999px;
+}
+.adm-dates-replace-note {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem; padding: 0.6rem 0.75rem;
+  background: var(--adm-surface-2); border: 1px solid var(--adm-line); border-radius: 10px;
+  font-size: 0.92rem;
 }
 .adm-dates-add > summary::-webkit-details-marker { display: none; }
 .adm-dates-add[open] > summary { margin-bottom: 0.6rem; }

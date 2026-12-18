@@ -39,6 +39,9 @@ export default function JobDates({
   canEdit: boolean
 }) {
   const [editing, setEditing] = useState(false)
+  // Dec 18: Josh put a second stretch into the pencil, which replaced the
+  // first. The pencil now says it replaces, with a way over to adding instead.
+  const [adding, setAdding] = useState(false)
   const [from, setFrom] = useState(start ?? '')
   const [to, setTo] = useState(end ?? start ?? '')
 
@@ -53,8 +56,8 @@ export default function JobDates({
           <button
             type="button"
             className="adm-tool-btn adm-dates-pencil"
-            title="Change dates"
-            aria-label="Change the job dates"
+            title="Change these dates"
+            aria-label="Change these dates"
             onClick={() => {
               setFrom(start ?? '')
               setTo(end ?? start ?? '')
@@ -91,7 +94,15 @@ export default function JobDates({
           ))}
         </ul>
       ) : null}
-      {canEdit && start ? <AddMoreDates jobId={jobId} crewCount={crewCount} after={lastEnd(start, end, extras)} /> : null}
+      {canEdit && start ? (
+        <AddMoreDates
+          key={adding ? 'open' : 'closed'}
+          open={adding}
+          jobId={jobId}
+          crewCount={crewCount}
+          after={lastEnd(start, end, extras)}
+        />
+      ) : null}
       </>
     )
   }
@@ -118,6 +129,23 @@ export default function JobDates({
       }}
     >
       <input type="hidden" name="id" value={jobId} />
+      {start ? (
+        <div className="adm-dates-replace-note">
+          <span>
+            <strong>This replaces the job&apos;s dates.</strong> Coming back after a break? Add the new days instead.
+          </span>
+          <button
+            type="button"
+            className="adm-btn adm-btn-sm"
+            onClick={() => {
+              setEditing(false)
+              setAdding(true)
+            }}
+          >
+            + Add more dates instead
+          </button>
+        </div>
+      ) : null}
       <div className="adm-dates-fields">
         <label className="adm-field">
           <span className="adm-field-label">Starts</span>
@@ -160,7 +188,7 @@ export default function JobDates({
       </p>
       <div className="adm-dates-actions">
         <SubmitButton className="adm-btn adm-btn-primary adm-btn-sm" pendingLabel="Saving…">
-          Save dates
+          Replace dates
         </SubmitButton>
         <button type="button" className="adm-btn adm-btn-sm" onClick={() => setEditing(false)}>
           Cancel
@@ -251,14 +279,24 @@ function EditRange({ jobId, range }: { jobId: string; range: { id: string; start
 }
 
 /** "+ Add more dates": one more stretch of work after a break. */
-function AddMoreDates({ jobId, crewCount, after }: { jobId: string; crewCount: number; after: string }) {
+function AddMoreDates({
+  jobId,
+  crewCount,
+  after,
+  open = false,
+}: {
+  jobId: string
+  crewCount: number
+  after: string
+  open?: boolean
+}) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const bad = Boolean(from && to && to < from)
   const days = from && !bad ? spanDates(from, to || from).length : 0
   return (
-    <details className="adm-dates-add">
-      <summary>+ Add more dates</summary>
+    <details className="adm-dates-add" open={open}>
+      <summary>+ Add more dates (after a break)</summary>
       <form action={addJobRange} className="adm-dates-edit">
         <input type="hidden" name="id" value={jobId} />
         <div className="adm-dates-fields">
@@ -270,6 +308,7 @@ function AddMoreDates({ jobId, crewCount, after }: { jobId: string; crewCount: n
               required
               value={from}
               min={shiftDays(after, 1)}
+              autoFocus={open}
               onChange={(event) => setFrom(event.target.value)}
             />
           </label>
