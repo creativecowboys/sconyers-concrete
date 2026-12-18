@@ -4,10 +4,18 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireOffice } from '@/lib/admin/auth'
 import { MAX_SCHEDULED_DAYS } from '@/lib/admin/crew-schedule'
-import { daysToAdd, planCrewRange, type CrewRow } from '@/lib/admin/crew-range'
+import {
+  bookedDays,
+  daysToAdd,
+  planCrewDays,
+  planCrewRange,
+  readStretches,
+  stretchDays,
+  type CrewRow,
+  type Stretch,
+} from '@/lib/admin/crew-range'
 import { skipBreaks, type DateSpan } from '@/lib/admin/job-ranges'
 import { loadSpans } from '@/lib/admin/job-ranges-server'
-import { isIsoDate } from '@/lib/admin/week'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -21,6 +29,11 @@ import { createClient } from '@/lib/supabase/server'
  *                    already has are not booked twice
  *   setCrewJobDates  sets one crew's dates on the job: days outside them come
  *                    off, missing days inside them go on, past days included
+ *
+ * Both take up to three stretches with breaks between (Dave, Dec 18:
+ * Gabriel's crew on the fire station one day on the 21st, then back on the
+ * 28th for 4 days). One stretch works as before: the job's own break days are
+ * skipped. With two or three, the crew gets exactly those days.
  *
  * One crew_events row per day, weekends included, like every other booking.
  * Office only. Results come back to the job page in the query string.
@@ -56,6 +69,8 @@ type Ctx = {
   crewId: string
   from: string
   to: string
+  /** the crew's stretches from the form, first one always there */
+  stretches: Stretch[]
   job: { name: string; address: string | null; city: string | null }
   crewName: string
   /** the job's stretches of work; booking skips the breaks between them */
@@ -71,11 +86,12 @@ async function read(
   const jobId = text(formData, 'job_id')
   if (!UUID.test(jobId)) redirect('/admin/jobs')
   const crewId = text(formData, 'crew_id')
-  const from = text(formData, 'start')
-  const to = text(formData, 'end')
   if (!UUID.test(crewId)) back(jobId, { crew_error: 'crew' }, board)
-  if (!isIsoDate(from) || !isIsoDate(to)) back(jobId, { crew_error: 'missing' }, board)
-  if (to < from) back(jobId, { crew_error: 'order' }, board)
+  const read = readStretches((key) => text(formData, key))
+  if ('error' in read) back(jobId, { crew_error: read.error }, board)
+  const stretches = read.stretches
+  const from = stretches.reduce((m, s) => (s.from < m ? s.from : m), stretches[0].from)
+  const to = stretches.reduce((m, s) => (s.to > m ? s.to : m), stretches[0].to)
 
   const [{ data: job }, { data: crew }] = await Promise.all([
     supabase
@@ -94,7 +110,7 @@ async function read(
   if (!job) redirect('/admin/jobs')
   if (!crew) back(jobId, { crew_error: 'crew' }, board)
   const spans = await loadSpans(supabase, { id: jobId, start_date: job.start_date, end_date: job.end_date })
-  return { jobId, crewId, from, to, job, crewName: crew.name, spans }
+  return { jobId, crewId, from, to, stretches, job, crewName: crew.name, spans }
 }
 
 async function crewRows(
@@ -146,8 +162,13 @@ export async function addCrewToJob(formData: FormData) {
   const ctx = await read(formData, supabase, board)
 
   const rows = await crewRows(supabase, ctx.jobId, ctx.crewId, board)
-  // Break days between the job's stretches of work are skipped (Dec 17).
-  const dates = skipBreaks(daysToAdd(rows, ctx.from, ctx.to), ctx.spans)
+  // One stretch: break days between the job's stretches of work are skipped
+  // (Dec 17). Two or three: exactly the days given (Dec 18).
+  const have = bookedDays(rows)
+  const dates =
+    ctx.stretches.length === 1
+      ? skipBreaks(daysToAdd(rows, ctx.from, ctx.to), ctx.spans)
+      : stretchDays(ctx.stretches).filter((d) => !have.has(d))
   if (dates.length > MAX_SCHEDULED_DAYS) back(ctx.jobId, { crew_error: 'too-long' }, board)
   if (!(await insertDays(supabase, ctx, dates, profile.id))) back(ctx.jobId, { crew_error: 'save' }, board)
 
@@ -161,8 +182,13 @@ export async function setCrewJobDates(formData: FormData) {
   const ctx = await read(formData, supabase)
 
   const rows = await crewRows(supabase, ctx.jobId, ctx.crewId)
-  const planned = planCrewRange(rows, ctx.from, ctx.to)
-  const plan = { ...planned, addDates: skipBreaks(planned.addDates, ctx.spans) }
+  const plan =
+    ctx.stretches.length === 1
+      ? (() => {
+          const planned = planCrewRange(rows, ctx.from, ctx.to)
+          return { ...planned, addDates: skipBreaks(planned.addDates, ctx.spans) }
+        })()
+      : planCrewDays(rows, stretchDays(ctx.stretches))
   if (plan.addDates.length > MAX_SCHEDULED_DAYS) back(ctx.jobId, { crew_error: 'too-long' })
 
   // Add first, then take off: if the delete fails the crew still has its days.

@@ -99,3 +99,59 @@ export function planClearFrom(rows: CrewRow[], today: string): ClearPlan {
   }
   return { deleteIds, trim }
 }
+
+export type Stretch = { from: string; to: string }
+
+/**
+ * One crew's days on a job when it works the job in stretches with a break
+ * between (Dave, Dec 18: Gabriel's crew on the fire station, "one da on the
+ * 21st. then on the 28th, they need to pick the job back up, and it would be
+ * for 4 days"). Every day of every stretch, sorted, no repeats.
+ */
+export function stretchDays(stretches: Stretch[]): string[] {
+  const days = new Set<string>()
+  for (const s of stretches) for (const d of everyDay(s.from, s.to)) days.add(d)
+  return [...days].sort()
+}
+
+/**
+ * Setting a crew's days on a job to exactly `days`. A row whose every day is
+ * one of them stays as it is; any other row goes. Then every day still
+ * missing is added. Like planCrewRange, but the days need not be back to back.
+ */
+export function planCrewDays(rows: CrewRow[], days: string[]): RangePlan {
+  const want = new Set(days)
+  const deleteIds: string[] = []
+  const kept = new Set<string>()
+  for (const row of rows) {
+    const covered = rowDays(row)
+    if (covered.length > 0 && covered.every((d) => want.has(d))) {
+      for (const d of covered) kept.add(d)
+    } else {
+      deleteIds.push(row.id)
+    }
+  }
+  return { deleteIds, addDates: [...want].filter((d) => !kept.has(d)).sort() }
+}
+
+/**
+ * Reads a crew's stretches off a form: start/end, then start2/end2 and
+ * start3/end3 for the stretches after a break. A finish left empty is one
+ * day. A later stretch left wholly empty is skipped. Returns an error word
+ * the job page knows, or the stretches.
+ */
+export function readStretches(get: (key: string) => string): { error: 'missing' | 'order' } | { stretches: Stretch[] } {
+  const stretches: Stretch[] = []
+  for (const suffix of ['', '2', '3']) {
+    const from = get(`start${suffix}`)
+    const to = get(`end${suffix}`) || from
+    if (!from && !get(`end${suffix}`)) {
+      if (suffix === '') return { error: 'missing' }
+      continue
+    }
+    if (!ISO.test(from) || !ISO.test(to)) return { error: 'missing' }
+    if (to < from) return { error: 'order' }
+    stretches.push({ from, to })
+  }
+  return { stretches }
+}

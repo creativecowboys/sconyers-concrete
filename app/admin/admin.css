@@ -1667,6 +1667,7 @@ a.adm-row:hover {
 .adm-crew-dates > summary { font-size: 0.9rem; color: var(--adm-accent); }
 .adm-crew-dates-form { margin-top: 0.75rem; }
 .adm-crew-add > summary { font-weight: 650; }
+.adm-crew-stretches > summary { font-size: 0.9rem; color: var(--adm-accent); cursor: pointer; }
 
 /* Notes pencil on the job page (Dec 17) */
 .adm-notes-view { display: inline-flex; align-items: flex-start; gap: 0.4rem; }

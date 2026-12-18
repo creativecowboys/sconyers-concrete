@@ -15,6 +15,32 @@ function runLabel(run: DayRun, thisYear: number) {
   return `${short(run.from, thisYear)} – ${short(run.to, thisYear)} (${run.days})`
 }
 
+/**
+ * The second and third stretch for a crew that leaves the job and comes back
+ * (Dave, Dec 18: Gabriel's crew one day on the 21st, back on the 28th for 4
+ * days). Folded away unless the crew already works the job in stretches.
+ */
+function MoreStretches({ runs }: { runs: { from: string; to: string }[] }) {
+  return (
+    <details className="adm-crew-stretches adm-mb" open={runs.length > 0}>
+      <summary>+ Back on the job after a break</summary>
+      {[0, 1].map((i) => (
+        <div key={i} className="adm-grid adm-grid-2 adm-mt">
+          <label className="adm-field">
+            <span className="adm-field-label">{i === 0 ? 'Back on' : 'Then back on'}</span>
+            <input type="date" name={`start${i + 2}`} defaultValue={runs[i]?.from ?? ''} />
+          </label>
+          <label className="adm-field">
+            <span className="adm-field-label">Finishes (empty = one day)</span>
+            <input type="date" name={`end${i + 2}`} defaultValue={runs[i] && runs[i].to !== runs[i].from ? runs[i].to : ''} />
+          </label>
+        </div>
+      ))}
+      <p className="adm-field-hint">The crew is off the job on the days between.</p>
+    </details>
+  )
+}
+
 function plural(n: number) {
   return `${n} ${n === 1 ? 'day' : 'days'}`
 }
@@ -64,6 +90,11 @@ export default function CrewDaysRecap({
         <div className="adm-stack">
           {recap.map((crew) => {
             const all = [...crew.worked, ...crew.booked]
+            // Up to three stretches show as they are; more than that starts
+            // from one start-to-finish, as before.
+            const runs = dayRuns(all)
+            const split = runs.length > 1 && runs.length <= 3
+            const first = split ? runs[0] : { from: all[0], to: all[all.length - 1] }
             return (
               <div key={crew.crewId} className="adm-row">
                 <div className="adm-row-title">
@@ -92,16 +123,17 @@ export default function CrewDaysRecap({
                       <div className="adm-grid adm-grid-2">
                         <label className="adm-field">
                           <span className="adm-field-label">Starts</span>
-                          <input type="date" name="start" required defaultValue={all[0]} />
+                          <input type="date" name="start" required defaultValue={first.from} />
                         </label>
                         <label className="adm-field">
                           <span className="adm-field-label">Finishes</span>
-                          <input type="date" name="end" required defaultValue={all[all.length - 1]} />
+                          <input type="date" name="end" required defaultValue={first.to} />
                         </label>
                       </div>
+                      <MoreStretches runs={split ? runs.slice(1) : []} />
                       <p className="adm-field-hint adm-mb">
-                        {crew.crewName} gets every day from start to finish on this job, weekends and
-                        past days included. Days outside these dates come off.
+                        {crew.crewName} gets every day of these dates on this job, weekends and past
+                        days included. Days outside them come off.
                       </p>
                       <SubmitButton className="adm-btn adm-btn-primary adm-btn-sm" pendingLabel="Saving…">
                         Save dates
@@ -148,6 +180,7 @@ export default function CrewDaysRecap({
                 <input type="date" name="end" required defaultValue={addEnd} />
               </label>
             </div>
+            <MoreStretches runs={[]} />
             <p className="adm-field-hint adm-mb">
               {jobStart && jobEnd
                 ? 'Starts on the job’s own dates, past days included. Change them if this crew only does part of the job.'

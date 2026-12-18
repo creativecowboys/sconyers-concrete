@@ -51,3 +51,42 @@ test('planClearFrom drops today on and keeps days worked', async () => {
   assert.deepEqual(plan.deleteIds, ['today', 'later'])
   assert.deepEqual(plan.trim, [{ id: 'across', ends_on: '2026-12-16' }])
 })
+
+import { planCrewDays, readStretches, stretchDays } from '../lib/admin/crew-range.ts'
+
+test('stretchDays joins stretches with a break between', () => {
+  assert.deepEqual(stretchDays([{ from: '2026-12-21', to: '2026-12-21' }, { from: '2026-12-28', to: '2026-12-31' }]), [
+    '2026-12-21',
+    '2026-12-28',
+    '2026-12-29',
+    '2026-12-30',
+    '2026-12-31',
+  ])
+})
+
+test('planCrewDays drops the break days and adds what is missing', () => {
+  const rows = [
+    { id: 'a', starts_on: '2026-12-21', ends_on: null },
+    { id: 'b', starts_on: '2026-12-22', ends_on: null },
+    { id: 'c', starts_on: '2026-12-23', ends_on: '2026-12-29' },
+  ]
+  const days = stretchDays([{ from: '2026-12-21', to: '2026-12-21' }, { from: '2026-12-28', to: '2026-12-31' }])
+  assert.deepEqual(planCrewDays(rows, days), {
+    deleteIds: ['b', 'c'],
+    addDates: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'],
+  })
+})
+
+test('readStretches reads one to three stretches', () => {
+  const form = (o: Record<string, string>) => (k: string) => o[k] ?? ''
+  assert.deepEqual(readStretches(form({ start: '2026-12-21', end: '2026-12-21', start2: '2026-12-28', end2: '2026-12-31' })), {
+    stretches: [
+      { from: '2026-12-21', to: '2026-12-21' },
+      { from: '2026-12-28', to: '2026-12-31' },
+    ],
+  })
+  assert.deepEqual(readStretches(form({ start: '2026-12-21', end: '' })), { stretches: [{ from: '2026-12-21', to: '2026-12-21' }] })
+  assert.deepEqual(readStretches(form({ start: '2026-12-21', end: '2026-12-20' })), { error: 'order' })
+  assert.deepEqual(readStretches(form({ start: '' })), { error: 'missing' })
+  assert.deepEqual(readStretches(form({ start: '2026-12-21', end: '2026-12-21', start2: '2026-12-30', end2: '2026-12-28' })), { error: 'order' })
+})
