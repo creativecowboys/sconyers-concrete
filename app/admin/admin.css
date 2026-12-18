@@ -1667,6 +1667,15 @@ a.adm-row:hover {
 .adm-crew-dates > summary { font-size: 0.9rem; color: var(--adm-accent); }
 .adm-crew-dates-form { margin-top: 0.75rem; }
 .adm-crew-add > summary { font-weight: 650; }
+.adm-recap-blocks { list-style: none; margin: 0.6rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.adm-recap-block {
+  display: flex; flex-direction: column; gap: 0.1rem;
+  padding: 0.55rem 0.8rem; border: 1px solid var(--adm-line, #e3e1dc); border-radius: 10px;
+  background: var(--adm-surface, #fff); min-width: 9.5rem;
+}
+.adm-recap-block-dates { font-weight: 650; }
+.adm-recap-block-days { font-size: 0.9rem; }
+@media (max-width: 560px) { .adm-recap-block { flex: 1 1 100%; } }
 .adm-crew-stretches > summary { font-size: 0.9rem; color: var(--adm-accent); cursor: pointer; }
 
 /* Notes pencil on the job page (Dec 17) */

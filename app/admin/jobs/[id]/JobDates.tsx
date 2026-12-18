@@ -5,7 +5,7 @@ import Icon from '../../_components/Icons'
 import SubmitButton from '../../_components/SubmitButton'
 import { formatDate } from '@/lib/admin/format'
 import { shiftDays, spanDates } from '@/lib/admin/span'
-import { addJobRange, clearJobDates, removeJobRange, updateJobDates } from '../actions'
+import { addJobRange, clearJobDates, removeJobRange, updateJobDates, updateJobRange } from '../actions'
 
 /**
  * The DATES row on the job page, with a pencil beside it (Dave, Dec 17: "a
@@ -73,6 +73,7 @@ export default function JobDates({
                 <span className="adm-muted">then </span>
                 {spanLabel(r.starts_on, r.ends_on)}
               </span>
+              {canEdit ? <EditRange jobId={jobId} range={r} /> : null}
               {canEdit ? (
                 <form action={removeJobRange} className="adm-dates-more-remove">
                   <input type="hidden" name="id" value={jobId} />
@@ -154,7 +155,7 @@ export default function JobDates({
         {bad
           ? 'The finish is before the start.'
           : days > 0
-            ? `${days} ${days === 1 ? 'day' : 'days'}, weekends included${hasCrew ? ', and the crew moves with it' : ''}.`
+            ? `${days} ${days === 1 ? 'day' : 'days'}, weekends included${crewCount > 1 ? ', and the crews on it move with it' : hasCrew || crewCount === 1 ? ', and the crew moves with it' : ''}.`
             : 'Pick a start and a finish.'}
       </p>
       <div className="adm-dates-actions">
@@ -199,6 +200,54 @@ function lastEnd(start: string, end: string | null, extras: { starts_on: string;
     if (e > last) last = e
   }
   return last
+}
+
+/** The pencil on one later stretch: change its start / finish (Dec 18). */
+function EditRange({ jobId, range }: { jobId: string; range: { id: string; starts_on: string; ends_on: string | null } }) {
+  const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState(range.starts_on)
+  const [to, setTo] = useState(range.ends_on ?? range.starts_on)
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="adm-tool-btn adm-dates-pencil"
+        title="Change these dates"
+        aria-label="Change these dates"
+        onClick={() => setOpen(true)}
+      >
+        <Icon name="pencil" size={16} />
+      </button>
+    )
+  }
+  const bad = Boolean(from && to && to < from)
+  return (
+    <form action={updateJobRange} className="adm-dates-edit">
+      <input type="hidden" name="id" value={jobId} />
+      <input type="hidden" name="range_id" value={range.id} />
+      <div className="adm-dates-fields">
+        <label className="adm-field">
+          <span className="adm-field-label">Starts</span>
+          <input type="date" name="start" required value={from} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label className="adm-field">
+          <span className="adm-field-label">Finishes</span>
+          <input type="date" name="end" required value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+        </label>
+      </div>
+      <p className={`adm-sched-sum ${bad ? 'adm-sched-sum-bad' : ''}`}>
+        {bad ? 'The finish is before the start.' : 'The crews on these dates move with them.'}
+      </p>
+      <div className="adm-dates-actions">
+        <SubmitButton className="adm-btn adm-btn-primary adm-btn-sm" pendingLabel="Saving…">
+          Save dates
+        </SubmitButton>
+        <button type="button" className="adm-btn adm-btn-sm" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
 }
 
 /** "+ Add more dates": one more stretch of work after a break. */

@@ -124,7 +124,7 @@ export default async function JobsPage({
               : crewProblem === 'crew'
                 ? 'Pick a crew.'
                 : crewProblem === 'too-long'
-                  ? 'That is more than a year of days. Check the finish.'
+                  ? 'That is more than three years of days. Check the finish.'
                   : 'Something went wrong. Try again.'}
         </div>
       ) : null}

@@ -25,6 +25,7 @@ import { purgeJobDrawings } from '../actions'
 import JobDates from './JobDates'
 import JobNotes from './JobNotes'
 import { readScope } from '@/lib/admin/job-scope'
+import { readAll } from '@/lib/admin/read-all'
 import { lastWorkDay } from '@/lib/admin/job-ranges'
 import { readRanges } from '@/lib/admin/job-ranges-server'
 
@@ -85,6 +86,7 @@ export default async function JobDetailPage({
   const rangeAdded = first(search.range_added)
   const rangeBooked = Number(first(search.range_booked))
   const rangeRemoved = first(search.range_removed)
+  const rangeChanged = first(search.range_changed)
   const rangeProblem = first(search.range_error)
 
   // RLS already limits the field to their own rows, so these queries are safe
@@ -113,12 +115,15 @@ export default async function JobDetailPage({
           .limit(200)
       : Promise.resolve({ data: [] as SovLine[] }),
     // Every crew booking on the job, for the billing-day recap.
-    supabase
-      .from('crew_events')
-      .select('crew_id, starts_on, ends_on')
-      .eq('job_id', id)
-      .order('starts_on')
-      .limit(2000),
+    readAll<RecapBooking>((from, to) =>
+      supabase
+        .from('crew_events')
+        .select('crew_id, starts_on, ends_on')
+        .eq('job_id', id)
+        .order('starts_on')
+        .order('id')
+        .range(from, to)
+    ),
     supabase.from('crews').select('id, name').limit(200),
   ])
   const sovLines = (sovRows ?? []) as SovLine[]
@@ -200,7 +205,7 @@ export default async function JobDetailPage({
         <div className="adm-note adm-note-warn adm-mb">
           <strong>The job saved, but the crew calendar did not.</strong>{' '}
           {scheduleProblem === 'too-long'
-            ? 'That is more than a year of days — check the finish date.'
+            ? 'That is more than three years of days — check the finish date.'
             : 'Put the crew on the schedule from the Crews page, or edit the job and save again.'}
         </div>
       ) : null}
@@ -227,6 +232,11 @@ export default async function JobDetailPage({
         </div>
       ) : null}
 
+      {rangeChanged ? (
+        <div className="adm-note adm-note-ok adm-mb">
+          <strong>Dates changed.</strong> The crews on those dates moved with them.
+        </div>
+      ) : null}
       {rangeAdded ? (
         <div className="adm-note adm-note-ok adm-mb">
           <strong>Dates added.</strong>{' '}
@@ -298,7 +308,7 @@ export default async function JobDetailPage({
                 : rangeProblem === 'missing'
                   ? 'Pick a start date.'
                   : rangeProblem === 'too-long'
-                    ? 'That is more than a year of days.'
+                    ? 'That is more than three years of days.'
                     : 'Try again.'}
             </>
           )}
@@ -358,7 +368,7 @@ export default async function JobDetailPage({
             <dd>
               <JobDates
                 // New dates after a save remount it, so the editor closes.
-                key={`${job.start_date}|${job.end_date}|${datesProblem ?? ''}|${extras.map((r) => r.id).join(',')}`}
+                key={`${job.start_date}|${job.end_date}|${datesProblem ?? ''}|${extras.map((r) => `${r.id}:${r.starts_on}:${r.ends_on}`).join(',')}`}
                 jobId={job.id}
                 start={job.start_date}
                 end={job.end_date}
@@ -442,7 +452,7 @@ export default async function JobDetailPage({
               : crewProblem === 'crew'
                 ? 'Pick a crew.'
                 : crewProblem === 'too-long'
-                  ? 'That is more than a year of days. Check the finish date.'
+                  ? 'That is more than three years of days. Check the finish date.'
                   : crewProblem === 'trim'
                     ? 'The new days went on, but the days outside the dates did not come off. Try again.'
                     : 'Something went wrong saving it. Try again.'}

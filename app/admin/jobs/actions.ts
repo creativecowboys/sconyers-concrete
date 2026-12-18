@@ -9,10 +9,11 @@ import { jobSpans } from '@/lib/admin/job-ranges'
 import { noTable, readRanges } from '@/lib/admin/job-ranges-server'
 import { todayInGeorgia } from '@/lib/admin/format'
 import { writeScope } from '@/lib/admin/job-scope'
-import { syncCrewSchedule, type ScheduleOutcome } from '@/lib/admin/job-schedule-sync'
+import { moveCrewsWithJob, syncCrewSchedule, type ScheduleOutcome } from '@/lib/admin/job-schedule-sync'
 import { dollarsToCents, parsePercent } from '@/lib/admin/money'
 import { JOB_STATUSES, JOB_TYPES, type JobStatus, type JobType } from '@/lib/admin/types'
 import { isIsoDate } from '@/lib/admin/week'
+import { readAll } from '@/lib/admin/read-all'
 import { createClient } from '@/lib/supabase/server'
 
 function text(formData: FormData, key: string) {
@@ -536,11 +537,16 @@ export async function addJobRange(formData: FormData) {
   let booked = 0
   let bookFailed = false
   if (formData.get('book_crews') === 'on') {
-    const { data: rows, error: readError } = await supabase
-      .from('crew_events')
-      .select('crew_id, starts_on, ends_on')
-      .eq('job_id', id)
-      .limit(5000)
+    const { data: rows, error: readError } = await readAll<{ crew_id: string; starts_on: string; ends_on: string | null }>(
+      (from, to) =>
+        supabase
+          .from('crew_events')
+          .select('crew_id, starts_on, ends_on')
+          .eq('job_id', id)
+          .order('starts_on')
+          .order('id')
+          .range(from, to)
+    )
     if (readError) {
       console.error('[admin/jobs] range crew read failed:', readError.message)
       bookFailed = true
@@ -581,6 +587,83 @@ export async function addJobRange(formData: FormData) {
   const query = new URLSearchParams({ range_added: `${start}_${end}`, range_booked: String(booked) })
   if (bookFailed) query.set('range_error', 'book')
   redirect(`/admin/jobs/${id}?${query}#dates`)
+}
+
+/**
+ * The pencil beside one of the job's later stretches (Dec 18: Dave wants to
+ * keep adding, changing and removing stretches, "some jobs may take a year").
+ * Saves the new start / finish, then moves every crew's days in that stretch
+ * the same way the job's own dates do (lib/admin/follow-dates.ts). Days in
+ * the job's other stretches are left alone. Office only.
+ */
+export async function updateJobRange(formData: FormData) {
+  const profile = await requireOffice()
+  const id = text(formData, 'id')
+  const rangeId = text(formData, 'range_id')
+  if (!/^[0-9a-f-]{36}$/i.test(id)) redirect('/admin/jobs')
+  if (!/^[0-9a-f-]{36}$/i.test(rangeId)) redirect(`/admin/jobs/${id}#dates`)
+  const start = text(formData, 'start')
+  const end = text(formData, 'end') || start
+  if (!isIsoDate(start) || !isIsoDate(end)) redirect(`/admin/jobs/${id}?range_error=missing#dates`)
+  if (end < start) redirect(`/admin/jobs/${id}?range_error=order#dates`)
+  if (everyDay(start, end).length > MAX_SCHEDULED_DAYS) redirect(`/admin/jobs/${id}?range_error=too-long#dates`)
+
+  const supabase = await createClient()
+  const [{ data: job }, { data: range }] = await Promise.all([
+    supabase
+      .from('jobs')
+      .select('name, address, city, crew_id, start_date, end_date')
+      .eq('id', id)
+      .maybeSingle<{
+        name: string
+        address: string | null
+        city: string | null
+        crew_id: string | null
+        start_date: string | null
+        end_date: string | null
+      }>(),
+    supabase
+      .from('job_date_ranges')
+      .select('id, starts_on, ends_on')
+      .eq('id', rangeId)
+      .eq('job_id', id)
+      .maybeSingle<{ id: string; starts_on: string; ends_on: string | null }>(),
+  ])
+  if (!job) redirect('/admin/jobs')
+  if (!range) redirect(`/admin/jobs/${id}#dates`)
+  const oldEnd = range.ends_on && range.ends_on >= range.starts_on ? range.ends_on : range.starts_on
+  if (range.starts_on === start && oldEnd === end) redirect(`/admin/jobs/${id}#dates`)
+
+  const { error } = await supabase
+    .from('job_date_ranges')
+    .update({ starts_on: start, ends_on: end })
+    .eq('id', rangeId)
+    .eq('job_id', id)
+  if (error) {
+    console.error('[admin/jobs] update date range failed:', error.message)
+    redirect(`/admin/jobs/${id}?range_error=save#dates`)
+  }
+
+  // Days of the job's other stretches stay as they are.
+  const { byJob } = await readRanges(supabase, [id])
+  const others = jobSpans(
+    { start_date: job.start_date, end_date: job.end_date },
+    (byJob.get(id) ?? []).filter((r) => r.id !== rangeId)
+  )
+  const otherDays = new Set(others.flatMap((s) => everyDay(s.start, s.end)))
+  const outcome = await moveCrewsWithJob(
+    supabase,
+    { id, ...job },
+    { start: range.starts_on, end: oldEnd },
+    { start, end },
+    profile.id,
+    [],
+    otherDays
+  )
+
+  refreshJob(id)
+  const failed = outcome !== null && 'schedule' in outcome
+  redirect(`/admin/jobs/${id}?${failed ? 'range_error=book' : `range_changed=${start}_${end}`}#dates`)
 }
 
 /**

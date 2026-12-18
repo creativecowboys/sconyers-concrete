@@ -319,7 +319,7 @@ const SCHED_ERRORS: Record<string, string> = {
   crew: 'Pick a crew.',
   job: 'Pick the job the crew is on. If it just got deleted, reload the page.',
   name: 'Give the new job a name.',
-  'too-long': 'That is more than a year of days. Pick a shorter span.',
+  'too-long': 'That is more than three years of days. Pick a shorter span.',
   save: 'Could not save that. Try again; if it keeps failing, tell Creative Cowboys.',
   'rain-db': 'Rain days need a one-time database update before they can save. Ask Creative Cowboys for it.',
 }

@@ -16,7 +16,7 @@ export type CrewRow = { id: string; starts_on: string; ends_on: string | null }
 const DAY_MS = 86_400_000
 const ISO = /^\d{4}-\d{2}-\d{2}$/
 /** A year and a bit: the most the schedule writes; stops a typo running away. */
-const CAP = 800
+const CAP = 4000
 
 function toUtc(iso: string) {
   const [y, m, d] = iso.split('-').map(Number)

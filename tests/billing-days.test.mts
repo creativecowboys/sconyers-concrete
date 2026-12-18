@@ -49,3 +49,12 @@ test('dayRuns: back-to-back days join, gaps split, across a month end', () => {
     { from: '2026-12-31', to: '2027-01-01', days: 2 },
   ])
 })
+
+import { recapBlocks } from '../lib/admin/billing-days.ts'
+
+test('recapBlocks gives one block per stretch, with worked days counted', () => {
+  assert.deepEqual(recapBlocks(['2026-12-16', '2026-12-17', '2026-12-18'], ['2026-12-19', '2026-12-28', '2026-12-29']), [
+    { from: '2026-12-16', to: '2026-12-19', days: 4, worked: 3 },
+    { from: '2026-12-28', to: '2026-12-29', days: 2, worked: 0 },
+  ])
+})

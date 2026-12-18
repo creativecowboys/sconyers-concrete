@@ -36,7 +36,7 @@ export function spanEnd(start: string, count: number) {
 export function spanDates(start: string, end: string) {
   const dates: string[] = []
   if (end < start) return dates
-  for (let day = start; day <= end && dates.length < 800; day = addDays(day, 1)) dates.push(day)
+  for (let day = start; day <= end && dates.length < 4000; day = addDays(day, 1)) dates.push(day)
   return dates
 }
 

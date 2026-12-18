@@ -66,14 +66,14 @@ export function boardRuns<T extends BoardEntry>(entries: T[]): BoardRun<T>[] {
     if (target) {
       target.run.ids.push(e.id)
       if (end > target.run.to) target.run.to = end
-      for (let ms = toUtc(e.starts_on); ms <= toUtc(end) && target.seen.size < 800; ms += DAY_MS) {
+      for (let ms = toUtc(e.starts_on); ms <= toUtc(end) && target.seen.size < 4000; ms += DAY_MS) {
         target.seen.add(new Date(ms).toISOString().slice(0, 10))
       }
       target.run.days = target.seen.size
       continue
     }
     const seen = new Set<string>()
-    for (let ms = toUtc(e.starts_on); ms <= toUtc(end) && seen.size < 800; ms += DAY_MS) {
+    for (let ms = toUtc(e.starts_on); ms <= toUtc(end) && seen.size < 4000; ms += DAY_MS) {
       seen.add(new Date(ms).toISOString().slice(0, 10))
     }
     const run: BoardRun<T> = { entry: e, ids: [e.id], from: e.starts_on, to: end, days: seen.size }

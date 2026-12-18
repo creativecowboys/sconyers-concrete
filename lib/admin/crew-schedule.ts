@@ -14,11 +14,11 @@
 
 
 /**
- * A year of days. A finish date typed as 2099 would otherwise write
+ * About three years of days (Dec 18: "some jobs may take a year"). A finish date typed as 2099 would otherwise write
  * tens of thousands of rows; past this the action refuses and says so rather
  * than silently truncating.
  */
-export const MAX_SCHEDULED_DAYS = 366
+export const MAX_SCHEDULED_DAYS = 1100
 
 /** The three job fields that decide the generated schedule. */
 export type ScheduleKey = {

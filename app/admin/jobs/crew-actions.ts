@@ -16,6 +16,7 @@ import {
 } from '@/lib/admin/crew-range'
 import { skipBreaks, type DateSpan } from '@/lib/admin/job-ranges'
 import { loadSpans } from '@/lib/admin/job-ranges-server'
+import { readAll } from '@/lib/admin/read-all'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -119,12 +120,16 @@ async function crewRows(
   crewId: string,
   board = false
 ) {
-  const { data, error } = await supabase
-    .from('crew_events')
-    .select('id, starts_on, ends_on')
-    .eq('job_id', jobId)
-    .eq('crew_id', crewId)
-    .limit(2000)
+  const { data, error } = await readAll<CrewRow>((from, to) =>
+    supabase
+      .from('crew_events')
+      .select('id, starts_on, ends_on')
+      .eq('job_id', jobId)
+      .eq('crew_id', crewId)
+      .order('starts_on')
+      .order('id')
+      .range(from, to)
+  )
   if (error) {
     console.error('[admin/jobs] crew read failed:', error.message)
     back(jobId, { crew_error: 'save' }, board)

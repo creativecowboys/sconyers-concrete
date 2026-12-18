@@ -1,4 +1,4 @@
-import { dayRuns, type CrewRecap, type DayRun } from '@/lib/admin/billing-days'
+import { dayRuns, recapBlocks, type CrewRecap } from '@/lib/admin/billing-days'
 import SubmitButton from '../../_components/SubmitButton'
 import { addCrewToJob, setCrewJobDates } from '../crew-actions'
 
@@ -8,11 +8,6 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 function short(iso: string, thisYear: number) {
   const [y, m, d] = iso.split('-').map(Number)
   return y === thisYear ? `${MONTHS[m - 1]} ${d}` : `${MONTHS[m - 1]} ${d}, ${y}`
-}
-
-function runLabel(run: DayRun, thisYear: number) {
-  if (run.days === 1) return short(run.from, thisYear)
-  return `${short(run.from, thisYear)} – ${short(run.to, thisYear)} (${run.days})`
 }
 
 /**
@@ -103,16 +98,28 @@ export default function CrewDaysRecap({
                     {plural(crew.worked.length)} worked
                   </span>
                 </div>
-                {crew.worked.length > 0 ? (
-                  <div className="adm-row-meta">
-                    Worked: {dayRuns(crew.worked).map((run) => runLabel(run, thisYear)).join(', ')}
-                  </div>
-                ) : null}
+                {/* One block per stretch of back-to-back days (Dave, Dec 18). */}
+                <ul className="adm-recap-blocks">
+                  {recapBlocks(crew.worked, crew.booked).map((block) => (
+                    <li key={block.from} className="adm-recap-block">
+                      <span className="adm-recap-block-dates">
+                        {block.days === 1
+                          ? short(block.from, thisYear)
+                          : `${short(block.from, thisYear)} – ${short(block.to, thisYear)}`}
+                      </span>
+                      <span className="adm-recap-block-days">{plural(block.days)}</span>
+                      <span className="adm-small adm-muted">
+                        {block.worked === block.days
+                          ? 'worked'
+                          : block.worked === 0
+                            ? 'booked'
+                            : `${block.worked} worked, ${block.days - block.worked} booked`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
                 {crew.booked.length > 0 ? (
-                  <div className="adm-row-meta">
-                    Still booked, {plural(crew.booked.length)}:{' '}
-                    {dayRuns(crew.booked).map((run) => runLabel(run, thisYear)).join(', ')}
-                  </div>
+                  <div className="adm-row-meta">Still booked: {plural(crew.booked.length)}</div>
                 ) : null}
                 {canEdit && all.length > 0 ? (
                   <details className="adm-crew-dates">

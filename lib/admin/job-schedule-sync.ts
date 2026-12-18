@@ -6,10 +6,12 @@
  */
 
 import { MAX_SCHEDULED_DAYS, crewEventRows, scheduleChanged, type ScheduleKey } from '@/lib/admin/crew-schedule'
-import { bookedDays } from '@/lib/admin/crew-range'
+import { bookedDays, everyDay, planCrewDays, type CrewRow } from '@/lib/admin/crew-range'
+import { followJobDates } from '@/lib/admin/follow-dates'
+import { readAll } from '@/lib/admin/read-all'
 import { planCrewSync } from '@/lib/admin/schedule-plan'
 import { todayInGeorgia } from '@/lib/admin/format'
-import { mainSpan } from '@/lib/admin/job-ranges'
+import { jobSpans, mainSpan, skipBreaks, type DateSpan } from '@/lib/admin/job-ranges'
 import { readRanges } from '@/lib/admin/job-ranges-server'
 import type { createClient } from '@/lib/supabase/server'
 
@@ -58,6 +60,23 @@ export async function syncCrewSchedule(
   createdBy: string,
   previous: ScheduleKey | null
 ): Promise<ScheduleOutcome> {
+  // Dec 18: the job's dates moved. Every crew on the job moves with it (see
+  // lib/admin/follow-dates.ts), not just the Crew-line crew. A Crew-line swap
+  // in the same save still goes through the older path below for those two.
+  const oldSpan = previous ? mainSpan(previous) : null
+  const newSpan = mainSpan(job)
+  const crewChanged = previous !== null && (previous.crew_id ?? null) !== (job.crew_id ?? null)
+  if (oldSpan && newSpan) {
+    const datesChanged = oldSpan.start !== newSpan.start || oldSpan.end !== newSpan.end
+    if (!datesChanged && !crewChanged) return null
+    if (datesChanged) {
+      const skip = crewChanged ? [previous?.crew_id ?? null, job.crew_id ?? null] : []
+      const moved = await moveCrewsWithJob(supabase, job, oldSpan, newSpan, createdBy, skip)
+      if (!crewChanged) return moved
+      if (moved && 'schedule' in moved) return moved
+    }
+  }
+
   const today = todayInGeorgia()
 
   // Days in the job's extra stretches of work (job_date_ranges, Dec 17) that
@@ -80,12 +99,17 @@ export async function syncCrewSchedule(
   let alreadyBooked: string[] = []
   const key = { crew_id: job.crew_id, start_date: job.start_date, end_date: job.end_date }
   if (job.crew_id && (!previous || scheduleChanged(previous, key))) {
-    const { data, error } = await supabase
-      .from('crew_events')
-      .select('starts_on, ends_on')
-      .eq('job_id', job.id)
-      .eq('crew_id', job.crew_id)
-      .limit(2000)
+    const crewLine = job.crew_id
+    const { data, error } = await readAll<{ starts_on: string; ends_on: string | null }>((from, to) =>
+      supabase
+        .from('crew_events')
+        .select('starts_on, ends_on')
+        .eq('job_id', job.id)
+        .eq('crew_id', crewLine)
+        .order('starts_on')
+        .order('id')
+        .range(from, to)
+    )
     if (error) {
       console.error('[admin/jobs] schedule read failed:', error.message)
       return { schedule: 'failed' }
@@ -134,4 +158,96 @@ export async function syncCrewSchedule(
     return { schedule: 'failed' }
   }
   return { scheduled: rows.length }
+}
+
+/**
+ * Every crew on the job follows the job's new dates (Dec 18). One read of the
+ * job's crew days, then per crew: add the missing days first, then take off
+ * the rest, so a failed delete never leaves a crew with fewer days.
+ */
+export async function moveCrewsWithJob(
+  supabase: Supabase,
+  job: SavedJob,
+  oldSpan: DateSpan,
+  newSpan: DateSpan,
+  createdBy: string,
+  skip: (string | null)[],
+  /** for one of the job's later stretches: the days of every other stretch */
+  otherStretchDays?: Set<string>
+): Promise<ScheduleOutcome> {
+  const { data, error } = await readAll<CrewRow & { crew_id: string }>((from, to) =>
+    supabase
+      .from('crew_events')
+      .select('id, crew_id, starts_on, ends_on')
+      .eq('job_id', job.id)
+      .order('starts_on')
+      .order('id')
+      .range(from, to)
+  )
+  if (error) {
+    console.error('[admin/jobs] crew read for date move failed:', error.message)
+    return { schedule: 'failed' }
+  }
+
+  const { byJob } = await readRanges(supabase, [job.id])
+  const extras = byJob.get(job.id) ?? []
+  const inMain = (d: string) => (d >= oldSpan.start && d <= oldSpan.end) || (d >= newSpan.start && d <= newSpan.end)
+  const keep = new Set<string>()
+  if (otherStretchDays) {
+    for (const d of otherStretchDays) if (!inMain(d)) keep.add(d)
+  } else {
+    for (const r of extras) {
+      for (const d of bookedDays([{ starts_on: r.starts_on, ends_on: r.ends_on }])) if (!inMain(d)) keep.add(d)
+    }
+  }
+
+  const byCrew = new Map<string, CrewRow[]>()
+  for (const row of (data ?? []) as (CrewRow & { crew_id: string })[]) {
+    if (skip.includes(row.crew_id)) continue
+    const list = byCrew.get(row.crew_id) ?? []
+    list.push({ id: row.id, starts_on: row.starts_on, ends_on: row.ends_on })
+    byCrew.set(row.crew_id, list)
+  }
+
+  let added = 0
+  const spans = jobSpans({ start_date: newSpan.start, end_date: newSpan.end }, extras)
+  // The Crew-line crew with nothing booked yet gets the whole new dates.
+  if (!otherStretchDays && job.crew_id && !skip.includes(job.crew_id) && !byCrew.has(job.crew_id)) {
+    const dates = skipBreaks(everyDay(newSpan.start, newSpan.end), spans)
+    if (dates.length > MAX_SCHEDULED_DAYS) return { schedule: 'too-long' }
+    if (dates.length) {
+      const { error: insertError } = await supabase.from('crew_events').insert(crewEventRows({ ...job, crew_id: job.crew_id }, dates, createdBy))
+      if (insertError) {
+        console.error('[admin/jobs] crew-line booking failed:', insertError.message)
+        return { schedule: 'failed' }
+      }
+      added += dates.length
+    }
+  }
+
+  for (const [crewId, rows] of byCrew) {
+    const have = [...bookedDays(rows)].sort()
+    const want = followJobDates(have, oldSpan, newSpan, keep)
+    if (want.length === have.length && want.every((d, i) => d === have[i])) continue
+    if (want.length > MAX_SCHEDULED_DAYS) return { schedule: 'too-long' }
+    const plan = planCrewDays(rows, want)
+    for (let i = 0; i < plan.addDates.length; i += 500) {
+      const { error: insertError } = await supabase
+        .from('crew_events')
+        .insert(crewEventRows({ ...job, crew_id: crewId }, plan.addDates.slice(i, i + 500), createdBy))
+      if (insertError) {
+        console.error('[admin/jobs] crew move booking failed:', insertError.message)
+        return { schedule: 'failed' }
+      }
+    }
+    added += plan.addDates.length
+    for (let i = 0; i < plan.deleteIds.length; i += 200) {
+      const { error: deleteError } = await supabase.from('crew_events').delete().in('id', plan.deleteIds.slice(i, i + 200))
+      if (deleteError) {
+        console.error('[admin/jobs] crew move trim failed:', deleteError.message)
+        return { schedule: 'failed' }
+      }
+    }
+  }
+  return { scheduled: added }
 }

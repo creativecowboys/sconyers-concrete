@@ -60,7 +60,7 @@ export function crewDayRecap(
       byCrew.set(b.crew_id, dates)
     }
     // a year and a bit is the most the schedule writes; stop a typo running away
-    for (let ms = start; ms <= end && dates.size < 800; ms += DAY_MS) dates.add(fromUtc(ms))
+    for (let ms = start; ms <= end && dates.size < 4000; ms += DAY_MS) dates.add(fromUtc(ms))
   }
 
   const out: CrewRecap[] = []
@@ -89,4 +89,21 @@ export function dayRuns(dates: string[]): DayRun[] {
     }
   }
   return runs
+}
+
+export type RecapBlock = DayRun & { worked: number }
+
+/**
+ * One block per stretch of back-to-back days for one crew (Dave, Dec 18: "Can
+ * we make them blocks where instead of having every day listed, just the
+ * consecutive days are listed in one card."). `worked` counts the days in the
+ * stretch up to today; the rest are still booked.
+ */
+export function recapBlocks(worked: string[], booked: string[]): RecapBlock[] {
+  const done = new Set(worked)
+  return dayRuns([...worked, ...booked].sort()).map((run) => {
+    let n = 0
+    for (let ms = toUtc(run.from); ms <= toUtc(run.to); ms += DAY_MS) if (done.has(fromUtc(ms))) n += 1
+    return { ...run, worked: n }
+  })
 }
