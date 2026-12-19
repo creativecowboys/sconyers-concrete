@@ -51,7 +51,7 @@ export default function JobDates({
   const [editing, setEditing] = useState(false)
   // Dec 18: Josh put a second stretch into the pencil, which replaced the
   // first. The pencil now says it replaces, with a way over to adding instead.
-  const [adding, setAdding] = useState(false)
+  const adding = false
   const [from, setFrom] = useState(start ?? '')
   const [to, setTo] = useState(end ?? start ?? '')
 
@@ -152,23 +152,6 @@ export default function JobDates({
       }}
     >
       <input type="hidden" name="id" value={jobId} />
-      {start ? (
-        <div className="adm-dates-replace-note">
-          <span>
-            <strong>This replaces the job&apos;s dates.</strong> Coming back after a break? Use Schedule days to add them.
-          </span>
-          <button
-            type="button"
-            className="adm-btn adm-btn-sm"
-            onClick={() => {
-              setEditing(false)
-              setAdding(true)
-            }}
-          >
-            + Schedule days instead
-          </button>
-        </div>
-      ) : null}
       <div className="adm-dates-fields">
         <label className="adm-field">
           <span className="adm-field-label">Starts</span>
