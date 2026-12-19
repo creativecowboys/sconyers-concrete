@@ -46,11 +46,11 @@ export default function ScheduleDays({
     <div className={from === 'board' ? 'adm-schedule-days adm-schedule-days-board' : 'adm-schedule-days'}>
       <button
         type="button"
-        className="adm-schedule-days-btn"
+        className="adm-linkbtn"
         aria-expanded={shown}
         onClick={() => setShown((v) => !v)}
       >
-        {shown ? 'Close' : hasDates ? '+ Schedule more days' : '+ Schedule days'}
+        {shown ? 'Close' : hasDates ? '+ Add days' : '+ Add dates'}
       </button>
       {shown ? (
       <form action={scheduleJobDays} className={from === 'board' ? 'adm-jobcard-quick-form' : 'adm-dates-edit'}>

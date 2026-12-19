@@ -26,7 +26,7 @@ import JobDates from './JobDates'
 import JobNotes from './JobNotes'
 import { readScope } from '@/lib/admin/job-scope'
 import { readAll } from '@/lib/admin/read-all'
-import { lastWorkDay } from '@/lib/admin/job-ranges'
+import { jobSpans, lastWorkDay } from '@/lib/admin/job-ranges'
 import { readRanges } from '@/lib/admin/job-ranges-server'
 
 type Search = Record<string, string | string[] | undefined>
@@ -140,6 +140,17 @@ export default async function JobDetailPage({
     new Map(((crews ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name])),
     today
   )
+  // Which crews are on each stretch of the job's days, for the DATES list.
+  const nameOf = new Map(((crews ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name]))
+  const spanCrews: Record<string, string[]> = {}
+  for (const span of jobSpans(job, extras)) {
+    const names = new Set<string>()
+    for (const b of (bookings ?? []) as RecapBooking[]) {
+      const last = b.ends_on && b.ends_on >= b.starts_on ? b.ends_on : b.starts_on
+      if (b.starts_on <= span.end && last >= span.start) names.add(nameOf.get(b.crew_id) ?? 'Crew')
+    }
+    spanCrews[span.start] = [...names].sort()
+  }
   // Crews on the job (booked days, plus the Crew line), for "Add more dates".
   const crewCount = new Set([
     ...((bookings ?? []) as { crew_id: string }[]).map((b) => b.crew_id),
@@ -388,6 +399,7 @@ export default async function JobDetailPage({
                 canEdit={profile.role === 'office'}
                 jobName={job.name}
                 crews={((crews ?? []) as { id: string; name: string }[]).map(({ id, name }) => ({ id, name }))}
+                spanCrews={spanCrews}
                 today={today}
               />
             </dd>

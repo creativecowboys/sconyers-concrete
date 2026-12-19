@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import Icon from '../../_components/Icons'
 import SubmitButton from '../../_components/SubmitButton'
-import { formatDate } from '@/lib/admin/format'
 import { shiftDays, spanDates } from '@/lib/admin/span'
 import { clearJobDates, removeJobRange, updateJobDates, updateJobRange } from '../actions'
 import ScheduleDays from '../ScheduleDays'
@@ -30,6 +29,7 @@ export default function JobDates({
   canEdit,
   jobName = 'this job',
   crews = [],
+  spanCrews = {},
   today,
 }: {
   jobId: string
@@ -44,6 +44,8 @@ export default function JobDates({
   jobName?: string
   /** active crews, for Schedule days */
   crews?: { id: string; name: string }[]
+  /** crew names on each stretch, keyed by the stretch's first day */
+  spanCrews?: Record<string, string[]>
   today: string
 }) {
   const [editing, setEditing] = useState(false)
@@ -53,44 +55,52 @@ export default function JobDates({
   const [from, setFrom] = useState(start ?? '')
   const [to, setTo] = useState(end ?? start ?? '')
 
-  const label = spanLabel(start, end)
 
   if (!editing) {
+    const thisYear = today.slice(0, 4)
+    const meta = (from: string, to: string | null) => {
+      const last = to && to >= from ? to : from
+      const n = spanDates(from, last).length
+      const names = spanCrews[from] ?? []
+      return `${n} ${n === 1 ? 'day' : 'days'} · ${names.length ? names.join(', ') : 'no crew yet'}`
+    }
+    // Dec 18 (Dave: "lets take this giant button out. how can we work the days
+    // section here?"): one compact line per stretch of days, each with its own
+    // pencil, and a small "+ Add days" under the list.
     return (
       <>
-      <span className="adm-dates-view">
-        <span>{label}</span>
-        {canEdit ? (
-          <button
-            type="button"
-            className="adm-tool-btn adm-dates-pencil"
-            title="Change these dates"
-            aria-label="Change these dates"
-            onClick={() => {
-              setFrom(start ?? '')
-              setTo(end ?? start ?? '')
-              setEditing(true)
-            }}
-          >
-            <Icon name="pencil" size={18} />
-          </button>
-        ) : null}
-      </span>
-      {extras.length ? (
-        <ul className="adm-dates-more">
+      {start || end ? (
+        <ul className="adm-stretches">
+          <li>
+            <span className="adm-stretch-dates">{shortLabel(start, end, thisYear)}</span>
+            <span className="adm-stretch-meta">{meta((start ?? end) as string, end)}</span>
+            {canEdit ? (
+              <button
+                type="button"
+                className="adm-tool-btn adm-dates-pencil"
+                title="Change these dates"
+                aria-label="Change these dates"
+                onClick={() => {
+                  setFrom(start ?? '')
+                  setTo(end ?? start ?? '')
+                  setEditing(true)
+                }}
+              >
+                <Icon name="pencil" size={16} />
+              </button>
+            ) : null}
+          </li>
           {extras.map((r) => (
             <li key={r.id}>
-              <span>
-                <span className="adm-muted">then </span>
-                {spanLabel(r.starts_on, r.ends_on)}
-              </span>
+              <span className="adm-stretch-dates">{shortLabel(r.starts_on, r.ends_on, thisYear)}</span>
+              <span className="adm-stretch-meta">{meta(r.starts_on, r.ends_on)}</span>
               {canEdit ? <EditRange jobId={jobId} range={r} /> : null}
               {canEdit ? (
                 <form action={removeJobRange} className="adm-dates-more-remove">
                   <input type="hidden" name="id" value={jobId} />
                   <input type="hidden" name="range_id" value={r.id} />
                   <SubmitButton
-                    className="adm-btn adm-btn-sm"
+                    className="adm-linkbtn adm-linkbtn-muted"
                     pendingLabel="Removing…"
                     confirm="Remove these dates from the job? Crew days in them from today on come off the calendar too. Days already worked stay for billing."
                   >
@@ -101,7 +111,9 @@ export default function JobDates({
             </li>
           ))}
         </ul>
-      ) : null}
+      ) : (
+        <span className="adm-muted">No dates yet</span>
+      )}
       {canEdit ? (
         <ScheduleDays
           key={adding ? 'open' : 'closed'}
@@ -223,12 +235,19 @@ export default function JobDates({
   )
 }
 
-/** "Dec 16 → Dec 19", or one date for a one-day stretch (no finish, or the same day). */
-function spanLabel(start: string | null, end: string | null) {
-  if (!start) return formatDate(end)
-  if (!end || end <= start) return `${formatDate(start)} (one day)`
-  return `${formatDate(start)} → ${formatDate(end)}`
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** "Dec 21 – Dec 22", with the year only when it isn't this year. */
+function shortLabel(start: string | null, end: string | null, thisYear: string) {
+  const day = (iso: string) => {
+    const [y, m, d] = iso.split('-')
+    return `${MONTHS[Number(m) - 1]} ${Number(d)}${y === thisYear ? '' : `, ${y}`}`
+  }
+  const from = start ?? end
+  if (!from) return '—'
+  return end && end > from ? `${day(from)} – ${day(end)}` : day(from)
 }
+
 
 
 /** The pencil on one later stretch: change its start / finish (Dec 18). */

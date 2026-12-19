@@ -1803,14 +1803,23 @@ a.adm-row:hover {
 .adm-jobcard-stretch-dates { font-weight: 650; }
 
 /* "+ Schedule more days" on the job page and job board cards (Dec 18). */
-.adm-schedule-days { margin-top: 0.7rem; display: grid; gap: 0.7rem; justify-items: start; }
+.adm-schedule-days { margin-top: 0.45rem; display: grid; gap: 0.6rem; justify-items: start; }
 .adm-schedule-days-board { padding: 0 0.2rem; }
 .adm-schedule-days .adm-check { margin: 0; }
 .adm-schedule-days form { width: 100%; }
-/* Calm, not red (Dave, Dec 18: "lets not make it so red. like a warning"). */
-.adm .adm-schedule-days-btn {
-  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.45rem 1rem;
-  border: 1px solid var(--adm-line-strong); border-radius: 999px; background: var(--adm-surface-2);
-  color: var(--adm-ink); font: inherit; font-weight: 600; cursor: pointer;
+/* Small text-style button (Dec 18: "lets take this giant button out"). */
+.adm .adm-linkbtn {
+  display: inline; width: auto; height: auto; min-height: 0; margin: 0; padding: 0.15rem 0;
+  border: 0; border-radius: 0; background: none; box-shadow: none;
+  color: var(--adm-ink); font: inherit; font-size: 0.95rem; font-weight: 600; line-height: 1.4;
+  text-decoration: underline; text-decoration-color: var(--adm-line-strong); text-underline-offset: 3px;
+  cursor: pointer;
 }
-.adm .adm-schedule-days-btn:hover { background: var(--adm-surface); border-color: var(--adm-muted); }
+.adm .adm-linkbtn:hover { text-decoration-color: currentColor; }
+.adm .adm-linkbtn-muted { color: var(--adm-muted); font-weight: 500; font-size: 0.88rem; }
+/* The DATES row as a list: one line per stretch of days (Dec 18). */
+.adm-stretches { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.adm-stretches li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.15rem 0.6rem; }
+.adm-stretch-dates { font-weight: 600; }
+.adm-stretch-meta { color: var(--adm-muted); font-size: 0.92rem; }
+.adm-stretches .adm-dates-pencil { margin: -0.4rem 0; }
