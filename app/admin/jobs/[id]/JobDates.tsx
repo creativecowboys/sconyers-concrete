@@ -144,6 +144,9 @@ export default function JobDates({
       className="adm-dates-edit"
       onKeyDown={(event) => event.key === 'Escape' && setEditing(false)}
       onSubmit={(event) => {
+        // Remove dates goes through; it has its own action.
+        const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLElement | null
+        if (submitter?.dataset.remove === '1') return
         // Nothing changed: just close, no save and no calendar rebuild.
         if (from === start && to === end) {
           event.preventDefault()
@@ -194,27 +197,32 @@ export default function JobDates({
       </p>
       <div className="adm-dates-actions">
         <SubmitButton className="adm-btn adm-btn-primary adm-btn-sm" pendingLabel="Saving…">
-          Replace dates
+          Update dates
         </SubmitButton>
+        {start || end ? (
+          // Remove dates (was Clear dates, Dec 17; renamed Dec 18): the job
+          // stays on the job board but comes off the calendar. Same form, its
+          // own action; formNoValidate so the required date fields don't block it.
+          <button
+            type="submit"
+            className="adm-btn adm-btn-sm"
+            formAction={clearJobDates}
+            formNoValidate
+            data-remove="1"
+            onClick={(event) => {
+              if (!window.confirm('Remove these dates? The job stays on the job board. Crew days on it from today on come off the calendar.')) {
+                event.preventDefault()
+              }
+            }}
+          >
+            Remove dates
+          </button>
+        ) : null}
         <button type="button" className="adm-btn adm-btn-sm" onClick={() => setEditing(false)}>
           Cancel
         </button>
       </div>
     </form>
-    {start || end ? (
-      // Clear dates (Dave, Dec 17): the job stays on the job board but comes
-      // off the calendar. Its own form, so the date fields' "required" don't block it.
-      <form action={clearJobDates} className="adm-dates-clear">
-        <input type="hidden" name="id" value={jobId} />
-        <SubmitButton
-          className="adm-btn adm-btn-sm"
-          pendingLabel="Clearing…"
-          confirm="Clear this job's dates? It stays on the job board but comes off the calendar. Any crew days booked on it from today on are removed; days already worked stay for billing."
-        >
-          Clear dates (keep the job, take it off the calendar)
-        </SubmitButton>
-      </form>
-    ) : null}
     </>
   )
 }
