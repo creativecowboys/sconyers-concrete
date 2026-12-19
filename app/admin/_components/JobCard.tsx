@@ -27,10 +27,9 @@ function timeline(job: Job, today: string, finish: string | null, more: number) 
   const range =
     (finish === job.start_date ? short(job.start_date) : `${short(job.start_date)} – ${short(finish)}`) +
     (more > 0 ? ` (+${more} more ${more === 1 ? 'stretch' : 'stretches'} of dates)` : '')
-  if (t < s) {
-    const n = s - t
-    return { share: 0, text: `${range} · starts ${n === 1 ? 'tomorrow' : `in ${n} days`}` }
-  }
+  // Not started yet: just the dates (Dave, Dec 18: "lets remove when it says
+  // starts in 3 days").
+  if (t < s) return { share: 0, text: range }
   if (t > e) return { share: 1, text: `${range} · ${job.status === 'complete' ? 'finished' : 'past its finish date'}` }
   return { share: (t - s + 1) / total, text: `${range} · day ${t - s + 1} of ${total}` }
 }
