@@ -1807,9 +1807,10 @@ a.adm-row:hover {
 .adm-schedule-days-board { padding: 0 0.2rem; }
 .adm-schedule-days .adm-check { margin: 0; }
 .adm-schedule-days form { width: 100%; }
+/* Calm, not red (Dave, Dec 18: "lets not make it so red. like a warning"). */
 .adm .adm-schedule-days-btn {
   display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.45rem 1rem;
-  border: 1.5px solid var(--adm-accent); border-radius: 999px; background: var(--adm-surface);
-  color: var(--adm-accent); font: inherit; font-weight: 700; cursor: pointer;
+  border: 1px solid var(--adm-line-strong); border-radius: 999px; background: var(--adm-surface-2);
+  color: var(--adm-ink); font: inherit; font-weight: 600; cursor: pointer;
 }
-.adm .adm-schedule-days-btn:hover { background: var(--adm-accent-soft); }
+.adm .adm-schedule-days-btn:hover { background: var(--adm-surface); border-color: var(--adm-muted); }

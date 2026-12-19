@@ -5,7 +5,6 @@ import { todayInGeorgia } from '@/lib/admin/format'
 import { JOB_COLUMNS, type Job } from '@/lib/admin/types'
 import JobCard from '../_components/JobCard'
 import QuickCrew from './QuickCrew'
-import ScheduleDays from './ScheduleDays'
 import { readAll } from '@/lib/admin/read-all'
 import { rowDays } from '@/lib/admin/crew-range'
 import { jobSpans } from '@/lib/admin/job-ranges'
@@ -202,16 +201,6 @@ export default async function JobsPage({
                     </li>
                   ))}
                 </ul>
-              ) : null}
-              {job.status !== 'complete' ? (
-                <ScheduleDays
-                  jobId={job.id}
-                  jobName={job.name}
-                  hasDates={Boolean(job.start_date || job.end_date)}
-                  crews={activeCrews}
-                  from="board"
-                  today={today}
-                />
               ) : null}
               {job.status !== 'complete' ? (
                 <QuickCrew
