@@ -4,7 +4,6 @@ import { requireOffice } from '@/lib/admin/auth'
 import { todayInGeorgia } from '@/lib/admin/format'
 import { JOB_COLUMNS, type Job } from '@/lib/admin/types'
 import JobCard from '../_components/JobCard'
-import QuickCrew from './QuickCrew'
 import { readAll } from '@/lib/admin/read-all'
 import { rowDays } from '@/lib/admin/crew-range'
 import { jobSpans } from '@/lib/admin/job-ranges'
@@ -57,9 +56,6 @@ export default async function JobsPage({
   // Extra stretches of dates (job_date_ranges, Dec 17).
   const { byJob: moreDates } = await readRanges(supabase, jobs.map((j) => j.id))
   const crewName = new Map((crewRows ?? []).map((crew) => [crew.id, crew.name as string]))
-  const activeCrews = ((crewRows ?? []) as { id: string; name: string; active: boolean }[])
-    .filter((crew) => crew.active)
-    .map(({ id, name }) => ({ id, name }))
 
   // Every crew booked on each job, not only the job's Crew line, so a crew
   // added from the card shows on it straight away.
@@ -201,16 +197,6 @@ export default async function JobsPage({
                     </li>
                   ))}
                 </ul>
-              ) : null}
-              {job.status !== 'complete' ? (
-                <QuickCrew
-                  jobId={job.id}
-                  jobName={job.name}
-                  start={job.start_date}
-                  end={lastWorkDay(job, moreDates.get(job.id) ?? [])}
-                  today={today}
-                  crews={activeCrews}
-                />
               ) : null}
             </div>
           ))}
