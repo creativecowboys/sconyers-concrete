@@ -61,8 +61,9 @@ export default function JobDates({
     const meta = (from: string, to: string | null) => {
       const last = to && to >= from ? to : from
       const n = spanDates(from, last).length
-      const names = spanCrews[from] ?? []
-      return `${n} ${n === 1 ? 'day' : 'days'} · ${names.length ? names.join(', ') : 'no crew yet'}`
+      // Dates and day count only (Dave, Dec 18: "we don't need the crew name
+      // in the date, it just clutters it up").
+      return `${n} ${n === 1 ? 'day' : 'days'}`
     }
     // Dec 18 (Dave: "lets take this giant button out. how can we work the days
     // section here?"): one compact line per stretch of days, each with its own
