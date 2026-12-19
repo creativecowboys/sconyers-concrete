@@ -37,10 +37,10 @@ export default function ScheduleDays({
   const [shown, setShown] = useState(open)
   const [start, setStart] = useState(today)
   const [end, setEnd] = useState('')
-  const [action, setAction] = useState<'add' | 'move'>('add')
   const bad = Boolean(start && end && end < start)
   const days = start && !bad ? spanDates(start, end || start).length : 0
-  const adding = hasDates && action === 'add'
+  // Always adds (Dave, Dec 18: moving the dates is done with the pencil).
+  const adding = hasDates
 
   return (
     <div className={from === 'board' ? 'adm-schedule-days adm-schedule-days-board' : 'adm-schedule-days'}>
@@ -56,25 +56,7 @@ export default function ScheduleDays({
       <form action={scheduleJobDays} className={from === 'board' ? 'adm-jobcard-quick-form' : 'adm-dates-edit'}>
         <input type="hidden" name="id" value={jobId} />
         <input type="hidden" name="from" value={from} />
-        <input type="hidden" name="job_action" value={action} />
-        {hasDates ? (
-          <div className="adm-stack adm-mb" role="radiogroup" aria-label={`What to do with these days on ${jobName}`}>
-            <label className="adm-check">
-              <input type="radio" name="sched_pick" checked={action === 'add'} onChange={() => setAction('add')} />
-              <span>
-                Add these days to the job
-                <small>Keeps the dates it already has. The days in between stay off.</small>
-              </span>
-            </label>
-            <label className="adm-check">
-              <input type="radio" name="sched_pick" checked={action === 'move'} onChange={() => setAction('move')} />
-              <span>
-                Move the job to these days
-                <small>Replaces its first dates, and its crews move with it.</small>
-              </span>
-            </label>
-          </div>
-        ) : null}
+        <input type="hidden" name="job_action" value="add" />
         <div className="adm-dates-fields">
           <label className="adm-field">
             <span className="adm-field-label">Starts</span>

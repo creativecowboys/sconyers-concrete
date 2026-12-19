@@ -61,7 +61,8 @@ export default function CalendarScheduler({
   const [jobId, setJobId] = useState('')
   // Dec 18 (Josh): picking a job that already has dates used to move it, so
   // the old dates were lost. Now it adds these days by default.
-  const [jobAction, setJobAction] = useState<'add' | 'move'>('add')
+  // Always adds days (Dave, Dec 18: moving a job's dates is done with the pencil).
+  const jobAction = 'add' as const
   const [formKey, setFormKey] = useState(0)
 
   // Every day counts, weekends included (Dave, Dec 17: "weekends need to be
@@ -69,7 +70,6 @@ export default function CalendarScheduler({
   function switchMode(next: 'crew' | 'job' | 'rain') {
     setMode(next)
     setJobId('')
-    setJobAction('add')
     setRainAction('add')
   }
 
@@ -78,7 +78,6 @@ export default function CalendarScheduler({
     setDays(1)
     setEnd(spanEnd(day, 1))
     setJobId('')
-    setJobAction('add')
     setRainAction('add')
     setFormKey((k) => k + 1)
     dialogRef.current?.showModal()
@@ -271,7 +270,6 @@ export default function CalendarScheduler({
                   value={jobId}
                   onChange={(e) => {
                     setJobId(e.target.value)
-                    setJobAction('add')
                   }}
                 >
                   <option value="" disabled>Pick a job</option>
@@ -286,25 +284,7 @@ export default function CalendarScheduler({
                   </span>
                 ) : null}
               </label>
-              {pickedJob?.start_date ? (
-                <div className="adm-stack adm-sched-jobaction" role="radiogroup" aria-label="What to do with these days">
-                  <input type="hidden" name="job_action" value={jobAction} />
-                  <label className="adm-check">
-                    <input type="radio" name="job_action_pick" checked={jobAction === 'add'} onChange={() => setJobAction('add')} />
-                    <span>
-                      Add these days to the job
-                      <small>Keeps the dates it already has. The days in between stay off.</small>
-                    </span>
-                  </label>
-                  <label className="adm-check">
-                    <input type="radio" name="job_action_pick" checked={jobAction === 'move'} onChange={() => setJobAction('move')} />
-                    <span>
-                      Move the job to these days
-                      <small>Replaces its first dates, and its crews move with it.</small>
-                    </span>
-                  </label>
-                </div>
-              ) : null}
+              <input type="hidden" name="job_action" value="add" />
               {jobId === 'new' ? (
                 <label className="adm-field">
                   <span className="adm-field-label">New job name <span className="adm-req">*</span></span>
